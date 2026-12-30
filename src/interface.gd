@@ -107,8 +107,12 @@ func input(g,key,click):
 			match labels[i]:
 				"Continue": g.resume_game()
 				"Resume": g.mode = "play"
-				"New dream": g.confirm_new = true
-				"Keep my dream": g.confirm_new = false
+				"New dream":
+					g.confirm_new = true
+					g.controls.center(g)
+				"Keep my dream":
+					g.confirm_new = false
+					g.controls.center(g)
 				"Begin dream","Start over","Dream again": g.fresh()
 				"Return to title","Save & return to title":
 					if g.mode=="pause": g.save_game()
@@ -171,14 +175,15 @@ func backdrop(g,title):
 func help(g):
 	backdrop(g,"Field guide")
 	var info = [
-		["WASD","Run through the dream"],["Mouse","Aim and hold left click to attack"],
+		["WASD","Run through the dream"],["Mouse","Move to turn. Hold click to attack."],
 		["Space","Dash through attacks"],["Q  /  E","Sweep a pack together, then Slam"],
 		["1  /  2  /  3","Frost Nova, Whirl, Blink"],["F","Pick up gear or use a doorway"],
 		["B","Inspect your bag or drop an item"],["C","Camp when the area is clear"],
-		["M","Map and discovered entrances"],["V","Character and conquered aspects"],["Esc","Pause and save"]]
+		["M","Map and discovered entrances"],["V","Character and conquered aspects"],
+		["Hold Tab","Use HUD or aim Blink with 3"],["Esc","Pause and save"]]
 	for i in info.size():
-		txt(g,info[i][0],229,200+i*36,17,MINT)
-		txt(g,info[i][1],336,200+i*36,17)
+		txt(g,info[i][0],229,192+i*34,17,MINT)
+		txt(g,info[i][1],336,192+i*34,17)
 	var story = [
 		["The dream",["Look for fireflies among the ruins. Each","dungeon hides an aspect on its third floor.","Conquer all five, then press R outdoors","to summon Fear."]],
 		["Camp",["Find gear on fallen foes. Salvage spare items,","improve your gear and train with XP at camp.","A bow and a fire staff are in your starting bag."]],
@@ -379,10 +384,14 @@ func hud(g):
 		txt(g,Aspects.MEMORIES[aspect],452,85,16)
 	if g.note_life>0: banner(g,g.notice,137 if g.chapter>0 or g.memory>0 else 110,g.note_color,17)
 	if g.combo_time>0 and g.combo>=3: banner(g,"%d  in a row"%g.combo,173,GOLD,16)
-	if g.hint!="": banner(g,"F     "+g.hint,574,GOLD,18)
+	if g.pointing:
+		var text = "Click a panel   /   Release Tab to aim"
+		if g.kit.ranks.get("blink",0)>0: text = "3   Blink to ring   /   Click a panel   /   Release Tab to aim"
+		banner(g,text,574,g.MINT,16)
+	elif g.hint!="": banner(g,"F     "+g.hint,574,GOLD,18)
 	elif g.below and g.depth==g.FLOORS and g.region in g.aspects: banner(g,"Follow the compass to the golden gate.",574,WHITE,16)
 	elif g.run_time<18 and not g.below:
-		banner(g,"WASD   Run      /      Hold click   Attack      /      F   Interact      /      H   Guide",574,WHITE,16)
+		banner(g,"WASD   Run    /    Mouse   Turn    /    Hold click   Attack    /    Tab   Cursor    /    F   Interact    /    H   Guide",574,WHITE,16)
 	elif g.aspects.size()==5 and not g.below and not g.called: banner(g,"R    Summon Fear",574,GOLD,18)
 	for r in [REST,PACK]:
 		box(g,r,PANEL,GOLD if r.has_point(g.mouse) else EDGE)

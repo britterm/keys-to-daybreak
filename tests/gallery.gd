@@ -17,7 +17,8 @@ func run():
 	game.save_path = "user://aspects-gallery-test.save"
 	root.add_child(game)
 	game.set_process(false)
-	game.mouse = Vector2(760,340)
+	game.set_process_input(false)
+	game.mouse = game.SCREEN*0.5
 	game.available = false
 	await snap("title")
 	game.prior = "title"
@@ -43,6 +44,19 @@ func run():
 	game.cam = game.pos
 	game.aim = Vector2.RIGHT
 	game.refresh()
+	var saved = game.kit.gear.weapon
+	for weapon in game.fight.RANGED:
+		game.kit.gear.weapon = game.kit.Catalog.weapon(weapon,0)
+		game.aim = Vector2(4,-3).normalized()
+		game.look = game.aim
+		await snap("aim_"+weapon)
+	game.kit.gear.weapon = saved
+	game.aim = Vector2.RIGHT
+	game.look = game.aim
+	game.pointing = true
+	game.mouse = game.SCREEN*0.5+Vector2(117,-62)
+	await snap("target")
+	game.pointing = false
 	game.fight.begin(game,"slam")
 	for i in 20: game.tick(0.016)
 	await snap("strike")

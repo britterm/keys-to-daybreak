@@ -37,7 +37,7 @@ const SIGILS = [
 var _portrait:Texture2D
 var _landscapes = []
 var _selected = -1
-var _fixed_mouse = Vector2.INF
+var _fixed_mouse = Vector2(640,360)
 
 static func sigil(g,p,index,px=2,active=true):
 	var tint = HUES[index] if active else Color("667791")
@@ -60,7 +60,7 @@ func _default(g):
 func handle(g,key,click):
 	if key in [KEY_V,KEY_ESCAPE,KEY_ENTER,KEY_M] or click and CLOSE.has_point(g.mouse):
 		g.mode = "map" if key==KEY_M else "play"
-		_fixed_mouse = Vector2.INF
+		_fixed_mouse = g.SCREEN/2
 		_selected = -1
 		return
 	if key in [KEY_LEFT,KEY_RIGHT]:

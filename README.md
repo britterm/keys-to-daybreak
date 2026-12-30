@@ -9,7 +9,7 @@ You wake in a forest where all the houses stand empty. Under the hills, five asp
 ## Your first run
 
 1. Follow the fireflies and the compass toward a distant glow. Most ruins are empty. A surface has at most two active entrances, which appear on the map as you discover them. Press **F** to enter.
-2. Aim and hold the left mouse button. Press **Q** to sweep a pack together, then **E** to slam the group. When a red attack marker appears, dash with **Space**.
+2. Move the mouse in the direction you want to face and hold left click to attack. Press **Q** to sweep a pack together, then **E** to slam the group. When a red attack marker appears, dash with **Space**.
 3. Pick up gear from fallen enemies with **F**. Your bag has 15 spaces. Break containers and structures for a chance at salvage. Even a ruined doorway still lets you pass.
 4. Make camp with **C** when the area is safe. The first camp on each floor restores health. Double-click the bow or fire staff in your bag to try it. Salvage spares, improve gear up to three times, or switch to Skills to spend XP.
 5. Descend at the far end of each floor. You can also go back the way you came. The guardian waits on the third floor and calls reinforcements. Defeat it to conquer an aspect and earn a rare item or relic. Collect the item before taking the golden gate.
@@ -17,14 +17,26 @@ You wake in a forest where all the houses stand empty. Under the hills, five asp
 
 ![The character screen after conquering three aspects](docs/aspects.png)
 
+## Aiming
+
+Move the mouse a little to the left to turn left, even after a long sweep to the right. Run with WASD independently. A chevron shows melee direction. A crosshair follows bows, crossbows, guns and staffs. Its center stays on the firing line while the outer marks open briefly on release.
+
+![A bow aimed diagonally with a crosshair above the path](docs/aim.png)
+
+Menus open with a centered gold cursor. Hold **Tab** during play to use the cursor without opening a menu. With Blink learned, the landing ring shows where **Tab + 3** will take you. Press **3** by itself to Blink along your aim. Let go of Tab to return to directional control.
+
+The browser captures mouse movement during play. Press **P** to pause and release the mouse. If the browser blocks capture, click inside the game to try again.
+
 ## Controls
 
 | Input | Action |
 | --- | --- |
 | WASD or arrow keys | Run |
-| Mouse | Aim |
+| Move mouse | Turn toward your latest mouse movement. Stop moving the mouse to keep your aim |
+| Hold Tab | Bring up a centered pointer for HUD buttons or ground targeting |
+| Hold Tab and press 3 | Blink to the marked landing within range after learning Blink |
 | Hold left mouse or J | Attack |
-| Space, Shift or right mouse | Dash in your movement direction or toward the cursor while standing still |
+| Space, Shift or right mouse | Dash in your movement direction or along your aim while standing still |
 | Q then E | Sweep then Slam |
 | 1, 2, 3 | Frost Nova, Whirl and Blink after training |
 | F | Pick up, enter or leave |
@@ -75,6 +87,7 @@ godot --headless --import
 godot --headless --script res://camp/test_camp.gd
 godot --headless --script res://world/check_layouts.gd
 godot --headless --script res://tests/run.gd
+godot --headless --script res://tests/controls.gd
 godot --headless --script res://tests/balance.gd
 godot --headless --script res://tests/traversal.gd
 godot --headless --script res://tests/traversal.gd -- --match

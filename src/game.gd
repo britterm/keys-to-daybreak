@@ -30,7 +30,13 @@ var sound = preload("res://src/sound.gd").new()
 var ui_font = FontVariation.new()
 var title_font = FontVariation.new()
 var rng = RandomNumberGenerator.new()
-var mode = "title"
+var controls = preload("res://src/controls.gd").new()
+var pointing = false
+var mode = "title":
+	set(value):
+		if mode==value: return
+		mode = value
+		if is_node_ready(): controls.change(self)
 var prior = "title"
 var region = 0
 var below = false
@@ -44,7 +50,7 @@ var look = Vector2.RIGHT
 var motion = Vector2.ZERO
 var drift = Vector2.ZERO
 var cam = Vector2.ZERO
-var mouse = Vector2.ZERO
+var mouse = SCREEN*0.5
 var hp = 100.0
 var stats = {}
 var age = 0.0
@@ -85,6 +91,7 @@ var closing = false
 var held_attack = false
 
 func _ready():
+	controls.change(self)
 	if not testing and not OS.has_feature("web"):
 		get_tree().auto_accept_quit = false
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -123,6 +130,7 @@ func find_previous_run():
 			return
 
 func fresh():
+	aim = Vector2.RIGHT
 	rng.randomize()
 	kit.reset()
 	stats = kit.stats()
@@ -242,7 +250,7 @@ func reset_scene():
 	action = ""
 	act_time = 0
 	drift = Vector2.ZERO
-	aim = Vector2.RIGHT
+	controls.clear_stroke()
 	look = aim
 	memory = 0
 	chapter = 3.6
@@ -290,7 +298,7 @@ func save_game():
 		return
 	var file = FileAccess.open(save_path+".tmp",FileAccess.WRITE)
 	if file:
-		file.store_var({"scene":snapshot(),"floors":floors,"journey":journey,"home":home,"aspects":aspects,"hp":hp,"kit":kit.pack(),
+		file.store_var({"scene":snapshot(),"floors":floors,"journey":journey,"home":home,"aspects":aspects,"aim":aim,"hp":hp,"kit":kit.pack(),
 			"kills":kills,"time":run_time,"state":rng.state})
 		file.close()
 		available = DirAccess.rename_absolute(save_path+".tmp",save_path)==OK
@@ -311,6 +319,7 @@ func resume_game():
 		available = false
 		return
 	kit.unpack(data.kit)
+	aim = data.get("aim",Vector2.RIGHT)
 	stats = kit.stats()
 	home = data.home
 	aspects = data.get("aspects",data.get("keys",[]))
@@ -339,8 +348,7 @@ func finish(win):
 	sound.play("aspect" if win else "fall")
 
 func camera_target():
-	var center = pos + (mouse/2.0-HALF).limit_length(90)*0.23
-	return center.clamp(world.bounds.position+HALF,world.bounds.end-HALF)
+	return pos.clamp(world.bounds.position+HALF,world.bounds.end-HALF)
 
 func refresh():
 	if not below:
@@ -477,9 +485,21 @@ func summon():
 	say("FEAR   ·   Stand your ground",RED,3)
 	save_game()
 
+func ground_target():
+	return mouse*0.5-fx.offset
+
 func _input(event):
 	if mode in ["returning","revealing"]: return
-	mouse = get_local_mouse_position()
+	if event is InputEventMouseMotion:
+		controls.move(self,event)
+		return
+	if mode=="play" and event is InputEventKey and event.keycode==KEY_TAB:
+		if not event.echo and pointing!=event.pressed:
+			pointing = event.pressed
+			held_attack = false
+			controls.center(self)
+		get_viewport().set_input_as_handled()
+		return
 	var key = event.keycode if event is InputEventKey and event.pressed and not event.echo else KEY_NONE
 	var click = event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed
 	if event is InputEventMouseButton and not event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
@@ -496,7 +516,9 @@ func _input(event):
 		if key in [KEY_ESCAPE,KEY_B,KEY_C]:
 			close_bag()
 			return
+		var previous_tab = kit.skills
 		var result = kit.handle(event,mouse)
+		if previous_tab!=kit.skills: controls.center(self)
 		var previous_max = stats.hp
 		stats = kit.stats()
 		if mode=="camp": hp = clampf(hp+stats.hp-previous_max,1,stats.hp)
@@ -516,8 +538,10 @@ func _input(event):
 	if mode!="play":
 		ui.input(self,key,click)
 		return
-	if click and ui.click_hud(self):
+	if click and pointing:
+		ui.click_hud(self)
 		return
+	if click: controls.capture(self)
 	match key:
 		KEY_C: open_bag(true)
 		KEY_B: open_bag(false)
@@ -536,7 +560,7 @@ func _input(event):
 		KEY_E: fight.begin(self,"slam")
 		KEY_1: fight.begin(self,"nova")
 		KEY_2: fight.begin(self,"whirl")
-		KEY_3: fight.begin(self,"blink")
+		KEY_3: fight.begin(self,"blink",ground_target() if pointing else null)
 		_:
 			if click:
 				held_attack = true
@@ -547,6 +571,7 @@ func _input(event):
 		held_attack = false
 
 func _exit_tree():
+	if not testing: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	sound.stop()
 
 func _notification(what):
@@ -570,7 +595,7 @@ func _notification(what):
 func _process(delta):
 	var dt = minf(delta,0.042)
 	age += dt
-	mouse = get_local_mouse_position()
+	controls.update(self)
 	sound.update(dt)
 	if mode in ["returning","revealing"]:
 		dream_step(dt)
@@ -596,22 +621,10 @@ func tick(dt):
 		if prop.get("shake",0)>0: prop.shake = maxf(0,prop.shake-dt)
 	for a in cooldown:
 		cooldown[a] -= dt
-	var cursor = mouse/2.0-HALF+cam
-	aim = (cursor-pos+Vector2(0,8)).normalized()
-	# Aiming directly at a tall sprite should hit the ground point beneath it.
-	var nearest = INF
-	for foe in enemies:
-		if foe.kind=="hare" or foe.hp<=0: continue
-		var d = cursor.distance_squared_to(foe.pos-Vector2(0,foe.r*1.5))
-		if d<nearest and d<pow(foe.r*1.8,2):
-			nearest = d
-			aim = pos.direction_to(foe.pos)
-	if aim==Vector2.ZERO:
-		aim = look
 	motion = Vector2(int(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-int(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),int(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-int(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))).normalized()
-	if action=="":
+	if action not in ["dash","blink"]:
 		look = aim
-	if held_attack or Input.is_key_pressed(KEY_J):
+	if not pointing and (held_attack or Input.is_key_pressed(KEY_J)):
 		fight.begin(self,"attack")
 	var speed = 121*stats.speed
 	if action=="dash":
@@ -647,3 +660,4 @@ func _draw():
 	if mode=="help": ui.help(self)
 	elif mode=="pause": ui.pause(self)
 	elif mode=="map": ui.map(self)
+	controls.draw(self)

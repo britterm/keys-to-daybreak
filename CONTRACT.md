@@ -9,6 +9,10 @@ The entry point is the AspectsOfFear node in `game.tscn`. Its script, `src/game.
 - `src/combat.gd` controls swarms, bosses, windups, hits, damage and status. When adding a weapon, update WEAPONS and its attack behavior, register the matching item in the catalog, and provide its sprite and grip.
 - `camp/catalog.gd` defines gear, skill prerequisites and numerical bonuses. `camp/camp.gd` owns the bag, gear and skill purchases. `camp/panel.gd` draws the two views. The equipment dictionary uses ring1 and ring2 for items with slot ring.
 
+## Mouse input
+
+`src/controls.gd` uses relative mouse travel for combat and an independent screen cursor for menus and explicit ground targeting. A change of mode resets the cursor and clears recent motion. `aim` holds the latest direction and `look` follows it except during committed dashes and Blinks. Draw projectile indicators using the same vertical offset as the shot renderer. The camera follows the traveler. Only ground-targeted abilities should convert the cursor back to world coordinates.
+
 ## Rendering
 
 - `art/art.gd` assembles and caches individual pixel layers. It applies each attack pose to the currently equipped parts. `sprites.gd`, `beasts.gd` and `aspects.gd` define palettes and sprite patterns.

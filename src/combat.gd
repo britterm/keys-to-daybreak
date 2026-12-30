@@ -38,6 +38,8 @@ const COLORS = {"slash":Color("f9e7bd"),"pierce":Color("ffd985"),"blunt":Color("
 const RANGED = ["bow","crossbow","gun","staff"]
 var whirl_hits = 0
 var queued = ""
+var queued_ground = null
+var blink_ground = null
 var buffer = 0.0
 
 func populate(g):
@@ -82,7 +84,17 @@ func spawn(g,kind,p):
 	g.enemies.append(e)
 	return e
 
-func begin(g,id):
+func blink_end(g,target):
+	var p = g.pos
+	var delta = (target-p).limit_length(100)
+	var steps = ceili(delta.length()/5.0)
+	for i in steps:
+		var q = p+delta/steps
+		if g.world.blocked(q,6): break
+		p = q
+	return p
+
+func begin(g,id,ground=null):
 	if g.cooldown.get(id,0)>0:
 		return
 	if id in ["blink","nova","whirl"] and not g.kit.ranks.get(id,0):
@@ -91,9 +103,14 @@ func begin(g,id):
 	if g.action!="" and id!="dash":
 		if id!="attack":
 			queued = id
+			queued_ground = ground
 			buffer = 0.32
 		return
 	g.look = g.aim
+	if id=="blink":
+		blink_ground = ground
+		if ground!=null and g.pos.distance_to(ground)>0.1:
+			g.look = g.pos.direction_to(ground)
 	g.act_time = 0
 	g.struck = false
 	queued = ""
@@ -130,7 +147,7 @@ func tick(g,dt):
 		if fraction>=1:
 			g.action = ""
 			if queued!="" and buffer>0:
-				begin(g,queued)
+				begin(g,queued,queued_ground)
 	if g.mode!="play":
 		return
 	update_shots(g,dt)
@@ -181,8 +198,11 @@ func strike(g):
 			g.sound.play("swing")
 		"blink":
 			var old = g.pos
-			for i in 20:
-				g.pos = g.walk(g.pos,g.look*5,6,false)
+			if blink_ground!=null:
+				g.pos = blink_end(g,blink_ground)
+			else:
+				for i in 20:
+					g.pos = g.walk(g.pos,g.look*5,6,false)
 			g.fx.bolt(old,g.pos)
 			g.invulnerable = maxf(g.invulnerable,0.32)
 			area(g,g.pos,59,PI,32*power,"lightning",100,"blink")

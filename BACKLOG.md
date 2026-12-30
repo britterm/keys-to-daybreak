@@ -41,3 +41,9 @@ A top-down, real-time Godot roguelike. A lone traveler wakes in a dream emptied 
 ## 1.1.1 · Shorelines
 - [x] Keep floor fractures on solid ground, add a spray and ripple effect to water, and move entire stone slabs when they lift.
 - [x] Test impacts on both sides of a shoreline.
+
+## 1.2 · Directional mouse controls
+- [x] Aim from mouse movement, retain the last heading and keep running independent.
+- [x] Put a chevron near the traveler for melee and align a high-contrast crosshair with each ranged weapon.
+- [x] Center the free cursor on menu entry, panel changes and ground targeting. Let Tab point at HUD controls or target a precise Blink.
+- [x] Test turns, shots, input capture, pause and menu transitions in Godot and a browser.

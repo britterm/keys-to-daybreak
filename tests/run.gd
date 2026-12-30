@@ -14,7 +14,7 @@ func _initialize():
 
 func advance(seconds):
 	for i in ceili(seconds*60.0):
-		g.mouse = (g.pos-g.cam+Vector2(420,172))*2
+		g.aim = Vector2.RIGHT
 		g.tick(1.0/60)
 		if g.mode!="play": break
 

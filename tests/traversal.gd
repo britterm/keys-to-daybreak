@@ -58,7 +58,7 @@ func pilot(goal):
 				clear_path = true
 				break
 	var direction = g.pos.direction_to(target)
-	g.mouse = (g.pos+direction*115-g.cam+Vector2(320,172))*2
+	if direction!=Vector2.ZERO: g.aim = direction
 	g.held_attack = nearest<172 or clear_path
 	if g.action=="" and nearest<66:
 		for move in ["sweep","slam","nova","whirl"]:
@@ -166,7 +166,7 @@ func matches():
 						pilot(g.world.arena)
 					else:
 						var direction = g.pos.direction_to(b.pos)
-						g.mouse = (g.pos+direction*115-g.cam+Vector2(320,172))*2
+						if direction!=Vector2.ZERO: g.aim = direction
 						g.held_attack = true
 						g.tick(DT)
 				victories += int(b.hp<=0)
