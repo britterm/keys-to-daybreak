@@ -42,7 +42,7 @@ func run():
 	g.fight.begin(g,"slam")
 	advance(0.7)
 	check(near.hp<=0 and far.hp<=0,"Sweep and buffered Slam must hit both flanks")
-	check(g.kit.xp>=30,"Kill XP")
+	check(g.kit.xp==4,"Kill XP")
 	for kind in Catalog.WEAPONS:
 		g.enemies.clear()
 		g.pos = here
@@ -70,12 +70,30 @@ func run():
 	g.fight.begin(g,"dash")
 	advance(0.18)
 	check(g.pos.distance_to(before)>50 and g.invulnerable>0,"Dash moves and protects")
-	var prop = g.world.props[0]
-	g.fight.break_prop(g,prop,200)
+	var entrance = g.world.doors[0]
+	var destination = entrance.region
+	var prop
+	for obj in g.world.props:
+		if obj.pos.distance_to(entrance.pos-Vector2(0,42))<2:
+			prop = obj
+			break
+	check(prop!=null,"Facade by entrance")
+	g.fight.break_prop(g,prop,100)
+	check(prop.hp>0 and prop.shake>0,"Visible structural damage")
+	g.fight.break_prop(g,prop,500)
 	check(prop.hp<=0,"Break building")
-	g.pos = g.world.doors[0].pos
+	g.pos = entrance.pos
+	g.refresh()
+	check(g.discovered==[destination],"Only nearby entrance should be discovered")
 	g.interact()
-	check(g.below and g.region==0,"Broken house still has an entrance")
+	check(g.below and g.region==destination and g.depth==1,"Broken house still has an entrance")
+	var first = g.land_seed
+	g.pos = g.world.arena
+	g.enemies.pop_back()
+	var survivors = g.enemies.size()
+	g.rested = true
+	g.interact()
+	check(g.depth==2 and g.land_seed!=first and not g.boss,"Change floors")
 	g.testing = false
 	g.save_game()
 	var old = g.snapshot()
@@ -86,50 +104,74 @@ func run():
 	g.resume_game()
 	check(g.snapshot()==old and g.kit.xp==xp,"Save round trip")
 	g.interact()
-	check(not g.below and g.world.props[0].hp<=0,"Returning from a dungeon preserves destruction")
+	check(g.below and g.depth==1 and g.land_seed==first and g.enemies.size()==survivors and g.rested,"Restore floor on ascent")
+	g.pos = g.world.start
+	g.interact()
+	check(not g.below and g.world.props.filter(func(o): return o.pos==prop.pos and o.hp<=0).size()==1,"Returning from a dungeon preserves destruction")
 	g.testing = true
 	DirAccess.remove_absolute(g.save_path)
 	g.summon()
-	check(not g.called,"Fear requires keys")
-	for i in [2,0,4,3,1]:
-		for d in g.world.doors:
-			if d.region==i:
-				g.pos = d.pos
-				break
+	check(not g.called,"Fear requires aspects")
+	for stage in 5:
+		var d = g.world.doors.back()
+		var i = d.region
+		var before_land = g.land_seed
+		check(i not in g.aspects and g.world.doors.size()==mini(2,5-stage),"Only unconquered destinations")
+		g.pos = d.pos
 		g.interact()
 		check(g.below and g.region==i,"Enter chosen dungeon")
-		for j in range(1,g.world.route.size()):
-			var a = g.world.route[j-1]
-			var b = g.world.route[j]
-			for k in 101:
-				check(not g.world.blocked(a.lerp(b,k/100.0),6),"Dungeon lane")
+		var names = []
+		for depth in range(1,4):
+			names.append(g.world.floor_name)
+			check(g.depth==depth and names.count(g.world.floor_name)==1,"Distinct floor")
+			check(g.boss.is_empty()==(depth<3),"Only the third floor has an aspect")
+			for j in range(1,g.world.route.size()):
+				var a = g.world.route[j-1]
+				var b = g.world.route[j]
+				for k in 101:
+					check(not g.world.blocked(a.lerp(b,k/100.0),6),"Dungeon lane")
+			if depth<3:
+				g.pos = g.world.arena
+				g.interact()
 		g.pos = g.world.arena-Vector2(70,0)
 		g.refresh()
 		# Exercise boss attacks, then deliver a deterministic finishing hit.
 		g.invulnerable = 20
 		advance(7.5)
 		check(g.boss.active and g.boss.step>=3,"Aspect attack cycle")
-		g.fight.hit(g,g.boss,3000,"pierce",Vector2.ZERO,"shot")
-		check(i in g.keys and g.boss.is_empty(),"Key awarded")
+		check(g.enemies.any(func(e): return e.summoned),"Guardians call reinforcements")
+		var pre_xp = g.kit.xp
+		g.fight.hit(g,g.boss,6000,"pierce",Vector2.ZERO,"shot")
+		check(i in g.aspects and g.boss.is_empty() and g.kit.xp-pre_xp==60,"Aspect awarded")
 		g.pos = g.world.arena
 		for n in 3:
 			g.interact()
 			if not g.below: break
-		check(not g.below,"Exit to a new biome")
-	check(g.keys.size()==5,"Five distinct keys")
+		check(not g.below and g.mode=="returning" and g.land_seed==before_land and g.pos==d.pos,"Return through original location")
+		g.dream_step(1.05)
+		check(g.mode=="revealing" and g.land_seed!=before_land,"Shimmer to a new land")
+		g.dream_step(1.76)
+		check(g.mode=="play" and not g.floors and g.discovered.is_empty(),"New dream ready")
+	check(g.aspects.size()==5,"Five distinct aspects")
 	g.summon()
 	check(g.called and g.boss.kind=="fear","Summon anywhere")
 	g.invulnerable = 25
 	advance(9)
 	check(g.boss.step>=6,"Fear full attack cycle")
-	g.fight.hit(g,g.boss,5000,"slash",Vector2.ZERO,"attack")
+	g.fight.hit(g,g.boss,8000,"slash",Vector2.ZERO,"attack")
 	check(g.mode=="won","Awakening")
 	g.fresh()
 	g.invulnerable = 0
 	g.fight.harm(g,1000,Vector2.ZERO)
 	check(g.mode=="dead","Defeat")
 	g.fresh()
-	check(g.hp>0 and g.keys.is_empty() and g.kit.xp==0 and g.mode=="play","New run")
+	check(g.hp>0 and g.aspects.is_empty() and g.kit.xp==0 and g.mode=="play","New run")
+	var legacy = FileAccess.open(g.save_path,FileAccess.WRITE)
+	legacy.store_var({"scene":{"region":0},"home":{},"keys":[3,4],"kit":g.kit.pack(),"hp":89,"time":132.0,"kills":110,"state":g.rng.state})
+	legacy.close()
+	g.resume_game()
+	check(g.aspects==[3,4] and g.pos==g.world.start and g.hp==89 and g.kills==110,"Migrate v1 run")
+	DirAccess.remove_absolute(g.save_path)
 	print("Integration checks completed with ",errors," failures.")
 	g.free()
 	await process_frame

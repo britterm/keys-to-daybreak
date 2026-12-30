@@ -11,24 +11,52 @@ const FLECK = [Color("ffe784"), Color("ffb645"), Color("8cfec8"), Color("ffeee6"
 const DUST = [Color("ffcb84"), Color("ded698"), Color("69ffd5"), Color("ff9939"), Color("95ceff")]
 const WATER = [Color("93ead7"), Color("96d4cc"), Color("74b2c1"), Color("e0ffff"), Color("fbe5f4")]
 const OBJECTS = { # radius, hit points
-	"tree":[11,42], "rock":[12,38], "bush":[9,12], "crate":[9,18], "barrel":[8,16],
-	"pot":[7,10], "relic":[11,24], "pillar":[11,42], "column":[10,30],
-	"monument":[17,49],
-	"post":[5,16], "sign":[5,16], "house":[31,96], "crypt":[31,88], "cave":[31,88],
-	"vault":[31,96], "chasm":[31,88]
+	"tree":[11,125], "rock":[12,92], "bush":[9,13], "crate":[9,25], "barrel":[8,20],
+	"pot":[7,10], "relic":[11,36], "pillar":[11,96], "column":[10,84],
+	"monument":[17,154], "ruin":[28,245],
+	"post":[5,29], "sign":[5,24], "house":[31,340], "crypt":[31,340], "cave":[31,340],
+	"vault":[31,340], "chasm":[31,340]
 }
-# Chamber centers are laid out in tiles. Every seed changes the runs between
-# rooms, side chambers, furnishings and orientation but preserves sightlines.
+const FLOOR_NAMES = [
+	["The Larder","Cooper's Walk","The Empty Hall"],
+	["The Vigil","The Ossuary","Silent Choir"],
+	["Moss Hollow","Spore Garden","The Deep Bloom"],
+	["The Kilns","Slag Run","Heart of Ash"],
+	["Splinter Hall","Broken Mirror","Violet Abyss"]
+]
+# Chamber centers in tiles. Each floor has a different layout. A seed determines
+# its orientation, passages, side chambers and props. The last chamber on the
+# first two floors is a landing. Only the last floor opens into a boss arena.
 const PLANS = [
-	[[9,27],[19,27],[28,27],[28,16],[38,16],[51,16],[51,28],[65,28],[77,28],[88,28]],
-	[[10,12],[21,12],[33,12],[33,23],[33,34],[44,34],[54,34],[54,22],[54,11],[68,11],[81,11]],
-	[[9,30],[19,22],[31,22],[39,13],[51,13],[61,22],[54,34],[66,41],[77,34],[87,25]],
-	[[9,33],[19,30],[28,22],[29,10],[40,10],[53,14],[53,25],[43,34],[58,40],[72,36],[86,36]],
-	[[9,13],[20,20],[22,33],[36,38],[47,30],[43,17],[55,10],[67,13],[70,26],[79,36],[93,36]]
+	[
+		[[9,14],[23,14],[23,27],[36,27],[49,27],[49,39],[62,39],[76,39]],
+		[[9,10],[9,23],[23,23],[23,36],[38,36],[38,23],[38,10],[53,10],[68,10]],
+		[[9,27],[21,27],[33,27],[33,14],[46,14],[59,14],[59,28],[73,28],[86,28],[99,28]]
+	],[
+		[[9,39],[9,25],[9,11],[23,11],[37,11],[37,25],[52,25],[67,25]],
+		[[9,39],[22,39],[35,39],[48,39],[48,25],[34,25],[20,25],[20,11],[35,11],[52,11]],
+		[[10,12],[23,12],[36,12],[36,25],[36,38],[49,38],[62,38],[62,25],[62,12],[77,12],[91,12]]
+	],[
+		[[9,13],[21,22],[33,13],[45,23],[43,36],[56,41],[69,33],[82,23]],
+		[[9,39],[19,28],[31,34],[45,28],[34,17],[46,9],[59,14],[68,27],[79,17]],
+		[[9,30],[20,20],[33,22],[43,12],[57,12],[66,23],[59,35],[73,41],[86,34],[97,25]]
+	],[
+		[[9,10],[21,16],[32,25],[22,36],[36,41],[49,35],[63,30],[65,15]],
+		[[9,31],[18,20],[28,10],[41,15],[52,24],[40,33],[51,42],[64,34],[76,23]],
+		[[9,33],[21,30],[31,21],[32,9],[45,10],[58,14],[58,27],[48,37],[63,42],[77,38],[91,38]]
+	],[
+		[[9,26],[21,16],[35,11],[46,21],[34,31],[46,41],[60,36],[73,25]],
+		[[9,11],[22,20],[10,31],[24,40],[38,30],[34,15],[48,10],[61,18],[71,30],[86,32]],
+		[[9,13],[21,22],[23,35],[38,40],[50,30],[46,17],[59,10],[71,15],[75,28],[84,38],[98,38]]
+	]
 ]
 
 var surface_names = ["Sunveil Wood","Amber Hollow","Violet Fen","Frostpine Vale","Petalreach"]
 var dungeon_names = ["Dustwood Cellars","Bellstone Catacombs","Glowcap Grotto","Cinder Vault","Prism Chasm"]
+var floor_name = ""
+var ruins: Array = []
+const DEEP_LIGHT = [Color(0.94,0.79,1.03),Color(0.79,1.05,1.02),Color(0.94,0.8,1.2),Color(1.18,0.8,0.83),Color(1.2,0.82,1.08)]
+var _depth: int
 var start: Vector2
 var arena: Vector2
 var bounds: Rect2
@@ -46,7 +74,7 @@ var _tiles: Array = []
 var _edges: Array = []
 var _roads: Array = []
 var _trail_cells = {}
-var _shrubs: Array = []
+var _shrubs: Array = [] # Indexed by tile row to cull offscreen foliage.
 var _dust: Array = []
 var _lamps: Array = []
 var _ripples: Array = []
@@ -59,11 +87,13 @@ var _wind = Color.WHITE
 var _room_color: Color
 var _sky: Color
 
-func build(region: int, underground: bool, seed_value: int) -> void:
+func build(region: int, underground: bool, seed_value: int, depth: int = 0, entrances: Array = []) -> void:
 	_region = region
 	_below = underground
+	_depth = clampi(depth,1,3) if underground else 0
+	floor_name = FLOOR_NAMES[region][_depth-1] if underground else ""
 	_rng.seed = seed_value
-	for list in [doors, props, spawns, route, _tiles, _edges, _roads, _shrubs, _dust, _lamps, _ripples, _deep, _pool_life, _floor_marks]:
+	for list in [doors, ruins, props, spawns, route, _tiles, _edges, _roads, _shrubs, _dust, _lamps, _ripples, _deep, _pool_life, _floor_marks]:
 		list.clear()
 	_groups.clear()
 	_trail_cells.clear()
@@ -72,16 +102,17 @@ func build(region: int, underground: bool, seed_value: int) -> void:
 	_room_color = DUST[region]
 	_wind = FLECK[region]
 	_sky = [Color("231923"),Color("1b192a"),Color("101628"),Color("361824"),Color("11132c")][region]
-	_size = Vector2i(56,42)
+	_size = Vector2i(92,70)
 	if underground:
-		_size = Vector2i(PLANS[region].back()[0]+13,53)
+		_size = Vector2i(PLANS[region][_depth-1].back()[0]+13,53)
 	bounds = Rect2(Vector2.ZERO, Vector2(_size)*TILE)
+	for row in range(_size.y): _shrubs.append([])
 	_passable.resize(_size.x*_size.y)
 	_passable.fill(0 if underground else 1)
 	if underground:
 		_dungeon()
 	else:
-		_surface()
+		_surface(entrances)
 	_tile_map()
 
 func blocked(p: Vector2, r: float) -> bool:
@@ -123,7 +154,7 @@ func _carve(at: Vector2i, w: int, h: int, roundness: float) -> void:
 				_passable[x+y*_size.x] = 1
 
 func _dungeon() -> void:
-	var plan = PLANS[_region]
+	var plan = PLANS[_region][_depth-1]
 	var horiz = _rng.randf() > 0.5
 	var vert = _rng.randf() > 0.5
 	var last: Vector2i
@@ -133,18 +164,18 @@ func _dungeon() -> void:
 			room += Vector2i(_vec(2 if _region > 1 else 1,2 if _region > 1 else 1))
 		if horiz: room.x = _size.x-1-room.x
 		if vert: room.y = _size.y-1-room.y
-		var big = (i == plan.size()-1)
+		var big = (_depth==3 and i==plan.size()-1)
 		var w = 9 if big else _rng.randi_range(4,6)
 		var h = 7 if big else _rng.randi_range(3,5)
 		var roundness = [2.0,1.64,1.03,1.34,1.18][_region]
 		_carve(room,w,h,roundness)
 		if i > 0:
 			var length = int(Vector2(room-last).length()*2)
-			var breadth = _rng.randi_range(2,3)
+			var breadth = (2 if _depth==1 else (3 if _depth==2 else _rng.randi_range(2,3)))
 			for j in range(length):
 				var p = Vector2(last).lerp(Vector2(room),float(j)/length).round()
 				_carve(Vector2i(p),breadth,breadth,1.15)
-			if i%2 == 0 and not big:
+			if i%2 == 0 and i<plan.size()-1:
 				# Pocket rooms for salvage off the main line.
 				var branch = Vector2(room-last).orthogonal().normalized()*_choose([-1,1])
 				var side = room+Vector2i((branch*8).round())
@@ -167,10 +198,17 @@ func _dungeon() -> void:
 		var p = route[i]
 		spawns.append(p)
 		if i%2 or _region>=2: _floor_marks.append(p)
+		# Spawn different decor by floor, away from the center line.
+		if _depth==2:
+			for offset in [Vector2(-47,32),Vector2(46,-37)]:
+				if not _near_route(p+offset,35): _place("relic",p+offset)
+		elif _depth==1:
+			for offset in [Vector2(-60,-6),Vector2(55,32)]:
+				if not _near_route(p+offset,35): _place(_choose(["barrel","pot","crate"]),p+offset)
 		# Each room has a landmark that can be knocked down for salvage.
 		for offset in [Vector2(0,-54),Vector2(77,-39),Vector2(-77,-39),Vector2(0,62)]:
 			var landmark = p+offset
-			if not _near_route(landmark,46) and _place("monument",landmark):
+			if not _near_route(landmark,46) and _place("monument" if _depth>=2 or i%2==1 else "pillar",landmark):
 				break
 		# Pillars on the flanks and breakable alcove loot, never in the lane.
 		for x in [-1,1]:
@@ -182,8 +220,13 @@ func _dungeon() -> void:
 		var p = Vector2(_rng.randi_range(18,int(bounds.end.x)-18),_rng.randi_range(18,int(bounds.end.y)-18))
 		if blocked(p,12) or p.distance_to(start)<66 or p.distance_to(arena)<138 or _near_route(p,39):
 			continue
-		var kind = _choose(["crate","crate","barrel","pot","pot","rock","relic","relic","relic"])
+		var kind = _choose(["crate","barrel","pot","pot","rock","relic","column" if _depth>=2 else "barrel"])
 		_place(kind,p)
+	if _depth<3:
+		for side in [-1,1]:
+			for offset in [Vector2(57*side,-34),Vector2(57*side,34)]:
+				if not _near_route(arena+offset,35): _place("pillar",arena+offset)
+		return
 	for angle in range(0,360,45):
 		var p = arena+Vector2(cos(deg_to_rad(angle))*166,sin(deg_to_rad(angle))*123)
 		if not _near_route(p,38):
@@ -195,34 +238,44 @@ func _near_route(p: Vector2, dist: float) -> bool:
 			return true
 	return false
 
-func _surface() -> void:
+func _surface(entrances: Array) -> void:
 	start = bounds.get_center()
 	arena = start
-	# Five radial walks. Keep the first doorstep in the opening vista.
-	var pads = [
-		[Vector2(218,-23),Vector2(-330,-267),Vector2(148,-314),Vector2(404,298),Vector2(-361,289)],
-		[Vector2(229,-11),Vector2(-470,-123),Vector2(36,-249),Vector2(463,188),Vector2(-234,300)],
-		[Vector2(227,-16),Vector2(-248,-313),Vector2(389,-260),Vector2(156,308),Vector2(-443,218)],
-		[Vector2(238,-35),Vector2(-368,-244),Vector2(237,-304),Vector2(287,237),Vector2(-252,327)],
-		[Vector2(200,-19),Vector2(-480,-224),Vector2(38,-328),Vector2(429,266),Vector2(-453,267)]
-	][_region]
-	var directions = [_region]
-	for i in range(5):
-		if i != _region:
-			directions.insert(_rng.randi_range(1,directions.size()),i)
-	var flip = -1 if _region%2 == 1 else 1
-	for i in range(5):
-		var at = start+Vector2(pads[i].x*flip,pads[i].y)+_vec(11 if i==0 else 45,9 if i==0 else 22)
-		var dest = directions[i]
-		doors.append({"pos":at,"name":dungeon_names[dest],"region":dest})
-		_place(FACADES[dest],at-Vector2(0,42))
-		_path(start,at)
-	# Secondary trails wander between landmarks.
-	if _region != 3: _path(doors[0].pos,doors[3].pos)
-	if _region != 2: _path(doors[1].pos,doors[2].pos)
-	if _region != 4: _path(doors[4].pos,doors[1].pos)
-	if _region in [2,4]: _path(doors[0].pos,doors[2].pos)
-	if _region in [1,3]: _path(doors[3].pos,doors[4].pos)
+	# Eight landmarks on the outer trail. Only the selected sites lead below.
+	# A web of linking tracks starts at four crossroads, so following a path
+	# takes you past crumbling buildings as often as an active threshold.
+	var phase = _rng.randf_range(-0.34,0.34)+_rng.randi_range(0,7)*TAU/8
+	var separation = _rng.randi_range(3,5)
+	var sites = []
+	var hubs = []
+	for i in range(4):
+		var d = Vector2.from_angle(phase+TAU*(2*i+0.5)/8)
+		var hub = start+(d*Vector2(425,345)).round()+_vec(44,33)
+		hubs.append(hub)
+		_path(start,hub)
+	for i in range(8):
+		var angle = phase+TAU*i/8+_rng.randf_range(-0.1,0.1)
+		var d = Vector2.from_angle(angle)
+		var at = start+(d*Vector2(881,664)).round()+_vec(52,31)
+		var slot = 0 if i==0 else (1 if i==separation else -1)
+		if slot>=0 and slot<entrances.size():
+			var dest = entrances[slot]
+			doors.append({"pos":at,"name":dungeon_names[dest],"region":dest})
+			_place(FACADES[dest],at-Vector2(0,42))
+		else:
+			_ruin(at)
+		sites.append(at)
+		_path(hubs[i/2],at)
+	for i in range(4):
+		var left = sites[2*i+1]
+		var right = sites[(2*i+2)%8]
+		_path(left,right)
+		if _rng.randf()<0.5: _path(hubs[i],hubs[(i+1)%4])
+	# A ruined settlement in the opening vista gives a reference for the return.
+	var flip = -1 if _region%2==1 else 1
+	var old_house = start+Vector2(207*flip,-29)+_vec(11,7)
+	_ruin(old_house)
+	_path(start,old_house)
 	# Ribbon of water around the island and ponds between the spokes.
 	var ponds = [[Vector2(425,48),4.6,2.8],[Vector2(-208,35),3.1,2.8],
 		[Vector2(-99,325),4.4,2.2],[Vector2(-90,-324),2.7,1.7]]
@@ -239,18 +292,28 @@ func _surface() -> void:
 	elif _region==4:
 		ponds[1] = [Vector2(-239,33),4.1,2.3]
 		ponds.append([Vector2(69,290),4,4])
+	for i in range(9):
+		var angle = (i+0.4)*TAU/9
+		var offset = (Vector2.from_angle(angle)*Vector2(690,530)).round()+_vec(57,31)
+		ponds.append([offset,_rng.randf_range(3.0,6.8),_rng.randf_range(2.1,5.2)])
+	# Stamp only the bounds of each pond. Always leave the path dry.
 	for y in range(_size.y):
 		for x in range(_size.x):
-			var tile = Vector2i(x,y)
-			var p = _at(tile)
 			var edge = mini(mini(x,_size.x-1-x),mini(y,_size.y-1-y))
-			var pool = edge < 1 or (edge == 1 and _rng.randf()<0.45)
-			for pond in ponds:
-				var offset = p-start-pond[0]*Vector2(flip,1)
-				if (offset/Vector2(pond[1],pond[2])).length() < TILE*_rng.randf_range(0.79,1.25):
-					pool = true
-			if pool and not _trail_cells.has(tile) and not _near_door(p,100):
+			if edge < 1 or (edge==1 and _rng.randf()<0.45):
 				_passable[x+y*_size.x] = 0
+	for pond in ponds:
+		var center = start+pond[0]*Vector2(flip,1)
+		var radius = Vector2(pond[1],pond[2])
+		var first = Vector2i((center/TILE-radius*1.3).floor()).max(Vector2i.ZERO)
+		var end = Vector2i((center/TILE+radius*1.3).ceil()).min(_size)
+		for y in range(first.y,end.y):
+			for x in range(first.x,end.x):
+				var tile = Vector2i(x,y)
+				var p = _at(tile)
+				if ((p-center)/radius).length()>=TILE*_rng.randf_range(0.79,1.25): continue
+				if not _trail_cells.has(tile) and not _near_door(p,110) and not _near_ruin(p,98):
+					_passable[x+y*_size.x] = 0
 	# Trim single-cell puddles. Avoid one-tile peninsulas that catch a dash.
 	var shallows = []
 	for y in range(2,_size.y-2):
@@ -272,12 +335,17 @@ func _surface() -> void:
 			_place(_choose(["rock","bush"]),p+Vector2(d*69,-36))
 		var v = (start-p).normalized()
 		_reserve_spawn(p+v*117)
-	for point in [Vector2(-475,-126),Vector2(-236,179),Vector2(38,223),Vector2(-122,-190),
-		Vector2(252,164),Vector2(443,-175),Vector2(-540,247),Vector2(28,-375),Vector2(-474,55),
-		Vector2(541,94),Vector2(162,-149)]:
-		var p = start+point*Vector2(flip,1)+_vec(21,17)
-		_reserve_spawn(p)
-	_reserve_spawn(start+Vector2(204*flip,88))
+	for i in range(8):
+		var site = sites[i]
+		var hub = hubs[i/2]
+		_reserve_spawn((site+hub)*0.5)
+		if i%2:
+			_reserve_spawn(hub+_vec(11,14))
+			_reserve_spawn((site+sites[(i+1)%8])*0.5)
+		_reserve_spawn(site+site.direction_to(start)*85+_vec(18,14))
+	for i in range(8):
+		var p = start+Vector2.from_angle(i*TAU/8+phase)*_rng.randf_range(227,284)
+		_reserve_spawn(p.round())
 	# Hand-placed framing for the first clearing.
 	for offset in [Vector2(-279,-52),Vector2(-183,-97),Vector2(-127,143),
 		Vector2(-290,160),Vector2(140,166),Vector2(284,122),Vector2(86,-110)]:
@@ -286,20 +354,32 @@ func _surface() -> void:
 	for offset in [Vector2(95,51),Vector2(-97,46),Vector2(-115,37),Vector2(127,-67)]:
 		var p = start+offset*Vector2(flip,1)
 		if not _forbidden(p,22): _place(_choose(["crate","pot","barrel"]),p)
-	for i in range(520):
-		var p = Vector2(_rng.randi_range(36,1308),_rng.randi_range(36,972))
+	for i in range(1350):
+		var p = Vector2(_rng.randi_range(36,int(bounds.end.x)-36),_rng.randi_range(36,int(bounds.end.y)-36))
 		if _forbidden(p,30) or blocked(p,11): continue
 		var k = _choose(["tree","tree","tree","bush","bush","rock","crate","pot","barrel","column"])
-		if i < 152: k = "tree"
+		if i < 392: k = "tree"
 		_place(k,p)
 		if k == "tree" and _rng.randf()<0.61:
 			var q = p+_vec(43,26)
 			if not _forbidden(q,18): _place("bush",q)
 
+func _ruin(at: Vector2) -> void:
+	ruins.append(at)
+	_place("ruin",at+Vector2(0,-41))
+	for side in [-1,1]:
+		_place(_choose(["bush","rock","column"]),at+Vector2(63*side,-28)+_vec(6,10))
+		_place(_choose(["pot","crate","rock","barrel"]),at+Vector2(45*side,15)+_vec(6,6))
+
+func _near_ruin(p: Vector2, dist: float) -> bool:
+	for at in ruins:
+		if at.distance_squared_to(p)<dist*dist: return true
+	return false
+
 func _reserve_spawn(p: Vector2) -> void:
 	# Leave the clearing calm until the player chooses a direction.
 	for offset in [Vector2.ZERO,Vector2(37,27),Vector2(-34,-28),Vector2(18,-37)]:
-		var q = p+offset
+		var q = (p+offset).round()
 		if q.distance_squared_to(start)<193*193 or blocked(q,28) or _near_door(q,85):
 			continue
 		var valid = true
@@ -321,7 +401,7 @@ func _near_door(p: Vector2, dist: float) -> bool:
 	return false
 
 func _forbidden(p: Vector2, margin: float) -> bool:
-	if p.distance_squared_to(start) < pow(43+margin,2) or _near_door(p,58+margin):
+	if p.distance_squared_to(start) < pow(43+margin,2) or _near_door(p,58+margin) or _near_ruin(p,58+margin):
 		return true
 	if margin>=30 and absf(p.x-start.x)<60 and p.y>start.y and p.y<start.y+135:
 		return true
@@ -369,9 +449,11 @@ func _place(kind: String, pos: Vector2) -> bool:
 				if obj.pos.distance_squared_to(pos)<dist*dist: return false
 	var variant = _rng.randi_range(0,2)
 	var tile = kind
-	if kind in ["tree","bush","relic"]:
+	if kind in ["tree","bush","relic","ruin"]:
 		tile = ("crown" if kind=="tree" else kind)+"%d_%d"%[_region,variant]
-	elif kind in ["pillar","column","monument"]:
+	elif kind=="monument":
+		tile = ["upper","monument","lower"][_depth-1]+str(_region)
+	elif kind in ["pillar","column"]:
 		tile += str(_region)
 	elif kind in ["crate","pot","barrel","rock"]:
 		tile += str(variant)
@@ -433,7 +515,7 @@ func _tile_map() -> void:
 					var tile = "rubble%d_%d"%[_region,_rng.randi_range(0,4)]
 					if _region < 2 and _rng.randf()<0.18:
 						tile = "bones%d"%_rng.randi_range(0,2)
-					_shrubs.append([p+_vec(6,6),ART[tile]])
+					_shrubs[y].append([p+_vec(6,6),ART[tile]])
 				if _rng.randf()<0.06:
 					_dust.append([p,ART[_glow]])
 			else:
@@ -445,7 +527,12 @@ func _tile_map() -> void:
 					_dust.append([p,ART[accent+str(_region)]])
 				if _rng.randf() < (0.54 if not _trail_cells.has(cell) else 0.12):
 					var flower = _choose([0,0,0,1,2,2,3,4,4])
-					_shrubs.append([p+_vec(10,10),ART["tuft%d_%d"%[_region,flower]]])
+					_shrubs[y].append([p+_vec(10,10),ART["tuft%d_%d"%[_region,flower]]])
+			if _below:
+				# Deeper chambers lose their daylight and pick up reflected color.
+				if _depth==1: shade *= Color(1.08,1.05,0.99)
+				if _depth==2: shade *= Color(0.92,1.02,1.12)
+				if _depth==3: shade *= DEEP_LIGHT[_region]
 			_tiles.append([ART[key],shade])
 
 func _stamp(c: CanvasItem,key: String,p: Vector2,anchor: Vector2,mod: Color = Color.WHITE) -> void:
@@ -493,15 +580,16 @@ func ground(c: CanvasItem,view: Rect2,t: float) -> void:
 		if ext.has_point(mark[0]):
 			var tint = Color(1,1.06,1.2) if _region==1 else Color.WHITE
 			c.draw_texture_rect_region(SHEET,Rect2(mark[0]-Vector2(28,28),mark[1].size),mark[1],tint)
-	if _below and view.grow(116).has_point(arena):
+	if _depth==3 and view.grow(116).has_point(arena):
 		_stamp(c,"seal%d"%_region,arena,Vector2(0.5,0.5),Color(1,1,1,0.77+sin(t*1.72)*0.18))
 		_light(c,arena,_region,210,0.26+sin(t*1.72)*0.14)
-	for item in _shrubs:
-		var p = item[0]
-		if not ext.has_point(p): continue
-		if not _below:
-			p.x += round(sin(t*2+p.x*0.03+sin(p.y*0.3))*0.84)
-		c.draw_texture_rect_region(SHEET,Rect2(p-item[1].size/2,item[1].size),item[1])
+	for y in range(maxi(0,origin.y-2),mini(_size.y,end.y+2)):
+		for item in _shrubs[y]:
+			var p = item[0]
+			if not ext.has_point(p): continue
+			if not _below:
+				p.x += round(sin(t*2+p.x*0.03+sin(p.y*0.3))*0.84)
+			c.draw_texture_rect_region(SHEET,Rect2(p-item[1].size/2,item[1].size),item[1])
 	for lamp in _lamps:
 		if not ext.has_point(lamp): continue
 		var flicker = sin(t*11+lamp.x*4)*0.11+sin(t*6+lamp.y)*0.08
@@ -514,7 +602,7 @@ func ground(c: CanvasItem,view: Rect2,t: float) -> void:
 		var p = item[0]
 		if not expanded.has_point(p): continue
 		if not _below: p += Vector2(sin(p.x+t*0.4)*12,cos(p.y+t*0.45)*5)
-		var tint = Color(1,1,1,0.56 if _below else 0.78)
+		var tint = Color(1,1,1,[0.78,0.34,0.56,0.69][_depth])
 		c.draw_texture_rect_region(SHEET,Rect2((p-item[1].size/2).round(),item[1].size),item[1],tint)
 	if not _below:
 		# Cast the canopy silhouettes onto the grass, behind actors and loot.
@@ -523,26 +611,31 @@ func ground(c: CanvasItem,view: Rect2,t: float) -> void:
 			var silhouette = ART[obj.tile]
 			var pos = obj.pos+Vector2(-17+round(sin(t*1.4+obj.pos.x)), -17)
 			c.draw_texture_rect_region(SHEET,Rect2(pos,Vector2(88,45)),silhouette,Color(0.06,0.17,0.28,0.25))
-	# Permanent stairways survive the loss of their façades.
+	# Each entrance has a foundation in the ground even if its shelter breaks.
 	for door in doors:
-		var p = door.pos
-		if not ext.has_point(p): continue
-		c.draw_rect(Rect2(p-Vector2(19,24),Vector2(38,29)),Color("282335"))
-		c.draw_rect(Rect2(p-Vector2(16,22),Vector2(32,26)),Color("121120"))
-		for j in range(4):
-			c.draw_rect(Rect2(p+Vector2(-16,-12+j*4),Vector2(32,3)),Color("454256").lightened(j*0.09))
-		for dx in [-1,1]:
-			c.draw_rect(Rect2(p+Vector2(dx*18-1,-26),Vector2(3,32)),Color("8e7768"))
-			c.draw_rect(Rect2(p+Vector2(dx*18-1,-26),Vector2(3,2)),Color("d6b987"))
+		if not expanded.has_point(door.pos):continue
+		_stamp(c,"threshold%d"%door.region,door.pos+Vector2(0,14),Vector2(0.5,1))
 
 func prop(c: CanvasItem,obj: Dictionary,t: float) -> void:
 	var p = obj.pos
 	var s = obj.kind
+	var shake = maxf(0.0,obj.get("shake",0.0))
+	if shake>0:
+		var strength = shake/0.19
+		p += Vector2(4.2*sin(98*shake),2.2*cos(75*shake)).normalized()*round(4*strength)
+		p = p.round()
 	var sway = round(sin(t*1.56+p.y*0.37+p.x*0.024)+sin(t*2.1+p.x*0.018)*0.42)
 	var player = focus
 	var fade = Color.WHITE
 	var anchor = Vector2(0.5,1)
 	var pulse = 0.74+0.09*sin(t*6.42+p.x)+0.08*sin(t*9.62+p.y)
+	if s=="ruin":
+		_stamp(c,"shadow2",p+Vector2(0,-2),Vector2(0.5,0.5))
+		if absf(player.x-p.x)<61 and player.y>p.y-90 and player.y<p.y+6: fade.a = 0.48
+		_stamp(c,obj.tile,p+Vector2(0,6),anchor,fade)
+		if obj.hp < OBJECTS[s][1]: _wear(c,obj,p+Vector2(-33,0),fade.a)
+		if obj.hp < OBJECTS[s][1]*0.55: _wear(c,obj,p+Vector2(35,-5),fade.a)
+		return
 	if s in FACADES:
 		p.y += 40
 		_stamp(c,"shadow2",p-Vector2(0,5),Vector2(0.5,0.5))
@@ -580,9 +673,9 @@ func prop(c: CanvasItem,obj: Dictionary,t: float) -> void:
 		fade.a = 0.42
 	_stamp(c,obj.tile,p+Vector2(0,3),anchor,fade)
 	if obj.hp < OBJECTS[s][1]: _wear(c,obj,p-Vector2(0,4),fade.a)
-	if s=="monument" and _region>=2:
-		_light(c,p+Vector2(0,-43),_region,99,pulse*0.82)
-		if _region==3:
+	if s=="monument" and (_region>=2 or _depth==3 or (_region==1 and _depth==1)):
+		_light(c,p+Vector2(0,-35),_region,99,pulse*0.82)
+		if _region==3 and _depth==2:
 			for i in range(4):
 				var phase = fposmod(t*21+i*7+p.x,30)
 				var flame = p+Vector2(round(sin(phase+i)*5)+i*5-10,-47-round(phase))
@@ -657,13 +750,19 @@ func weather(c: CanvasItem,view: Rect2,t: float) -> void:
 			for side in [-1,1]:
 				c.draw_rect(Rect2(at+Vector2(side*(flap+1)-flap,-1),Vector2(flap+1,3)),wing)
 				c.draw_rect(Rect2(at+Vector2(side,2),Vector2(1,1)),Color("fff3ca"))
-	# Hovering gold keystones indicate descent, even after a façade collapses.
+	# Wisps rise only from real passages. Keep the center open for the traveler.
 	for door in doors:
-		var p = door.pos+Vector2(0,-27+round(sin(t*2.8)*2))
-		if not view.grow(26).has_point(p): continue
+		if not view.grow(55).has_point(door.pos): continue
 		var cleared = door.get("cleared",false)
-		var color = Color("67e2c4") if cleared else Color("ffe9a2")
-		_light(c,p,2 if cleared else 0,41,0.8)
-		c.draw_colored_polygon(PackedVector2Array([p+Vector2(0,-7),p+Vector2(5,0),p+Vector2(0,7),p+Vector2(-5,0)]),Color("36263b"))
-		c.draw_polyline(PackedVector2Array([p+Vector2(0,-6),p+Vector2(4,0),p+Vector2(0,6),p+Vector2(-4,0),p+Vector2(0,-6)]),color,1)
-		c.draw_rect(Rect2(p-Vector2(1,2),Vector2(2,4)),color)
+		var color = Color("67e2c4") if cleared else DUST[door.region]
+		var p = door.pos+Vector2(0,-8)
+		_light(c,p,2 if cleared else door.region,77,0.85+0.12*sin(t*4))
+		for i in 11:
+			var phase = fposmod(t*0.51+i*0.18,1.0)
+			var dx = cos(phase*5+i*2.11)*(15-8*phase)
+			var at = p+Vector2(dx,10-42*phase).round()
+			var col = Color(color.lightened(0.23),sin(phase*PI))
+			c.draw_rect(Rect2(at,Vector2(2,2)),col)
+			if i%4==0:
+				c.draw_rect(Rect2(at-Vector2(1,0),Vector2(4,1)),col)
+				c.draw_rect(Rect2(at-Vector2(0,2),Vector2(1,5)),col)

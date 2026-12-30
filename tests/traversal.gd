@@ -1,6 +1,7 @@
 extends SceneTree
-## Balance smoke test. Navigate the main lanes, attack with a starter weapon,
-## and spend only earned resources. Surface travel is skipped between doors.
+## Navigate three floors at 30 ticks per second, using earned XP and parts.
+## Pass -- --match to measure stationary and mobile strategies against Fear.
+const Catalog = preload("res://camp/catalog.gd")
 var g
 const DT = 1.0/30
 var frame = 0
@@ -17,13 +18,21 @@ func prepare():
 	if kit.gear.weapon.kind!="staff":
 		kit._select_item(1)
 		kit._act("equip")
+	while kit.bag:
+		kit._select_item(0)
+		kit._act("salvage")
+		if kit.confirm: kit._act("salvage")
+	kit._select_slot("weapon")
 	for i in 3:
 		kit._act("improve")
 	kit.skills = true
-	for node in ["might","vigor","nova","whirl","dash","blink","guard","tempo","might","vigor","guard","tempo","might","guard","vigor","tempo"]:
+	for node in ["vigor","nova","might","whirl"]:
+		if kit.ranks.has(node): continue
 		kit.skill = node
-		kit._act("train")
+		if kit._act("train")!="buy": break
+	var previous = g.stats.hp
 	g.stats = kit.stats()
+	g.hp += g.stats.hp - previous
 	g.close_bag()
 
 func pilot(goal):
@@ -69,7 +78,10 @@ func pilot(goal):
 			var lane = Geometry2D.get_closest_point_to_segment(g.pos,g.world.route[last_gate],goal)
 			if lane.distance_to(g.pos)>26:
 				dir = g.pos.direction_to(lane)
-		if nearest<115:
+		if g.kit.gear.weapon.kind!="staff":
+			dir = direction if nearest>40 else direction.orthogonal()
+			if danger: dir = -direction
+		elif nearest<115:
 			dir = direction.orthogonal() if nearest>52 else -direction
 		g.pos = g.walk(g.pos,dir*g.stats.speed*DT*85,6)
 	var prev = g.hp
@@ -80,44 +92,85 @@ func pilot(goal):
 func run():
 	g = preload("res://game.tscn").instantiate()
 	g.testing = true
-	g.save_path = "user://daybreak-traversal-test.save"
+	g.save_path = "user://aspects-traversal-test.save"
 	root.add_child(g)
 	g.set_process(false)
+	var passed = matches() if "--match" in OS.get_cmdline_user_args() else traverse()
+	g.free()
+	await process_frame
+	quit(0 if passed else 1)
+
+func traverse():
 	g.rng.seed = 31337
 	g.travel(0,false)
-	for dungeon in range(5):
-		prepare()
-		for door in g.world.doors:
-			if door.region==dungeon:
-				g.pos = door.pos
-				break
-		g.interact()
-		prepare()
+	prepare()
+	g.pos = g.world.doors[0].pos
+	g.interact()
+	for depth in range(1,4):
+		if not g.below or g.depth!=depth: return false
 		var gate = 1
 		var start = frame
-		while g.mode=="play" and g.boss and frame-start<5400:
+		while g.mode=="play" and frame-start<5400:
 			var goal = g.world.route[gate]
-			if g.pos.distance_to(goal)<24 and gate<g.world.route.size()-1: gate += 1
+			if g.pos.distance_to(goal)<24:
+				if gate<g.world.route.size()-1: gate += 1
+				elif not g.boss: break
 			last_gate = gate-1
+			if frame%10==0 and g.interactable().get("type")=="take":
+				g.interact()
+			if frame%30==0 and g.safe() and (g.hp<63 or g.kit.xp>=100 or (g.boss and gate==g.world.route.size()-1 and not g.rested)):
+				prepare()
 			pilot(goal)
-		print(g.world.dungeon_names[dungeon],"   seconds ",(frame-start)/30,"   total foes ",g.kills,"   damage taken ",damage_taken,"   XP ",g.kit.xp)
-		if g.mode!="play" or g.boss:
-			print("Stopped at chamber ",gate," with ",g.hp," HP, target distance ",g.pos.distance_to(g.world.route[gate]))
-			print(g.pos," -> ",g.world.route[gate]," last ",g.world.route[gate-1])
-			for enemy in g.enemies:
-				if enemy.pos.distance_to(g.pos)<176: print(enemy.kind,enemy.pos, enemy.hp,enemy.active)
-			for prop in g.nearby:
-				if prop.pos.distance_to(g.pos)<34: print(prop)
-			quit(1)
-			return
-		g.pos = g.world.arena
-		for i in 3:
+		print(g.world.floor_name,"  seconds ",(frame-start)/30,"  foes ",g.kills,"  damage taken ",damage_taken,"  HP ",g.hp,"  unspent XP ",g.kit.xp)
+		if g.mode!="play" or g.boss or g.pos.distance_to(g.world.arena)>=40:
+			print("Stopped at chamber ",gate," at ",g.pos," heading to ",g.world.route[gate])
+			return false
+		prepare()
+		for i in 4:
 			g.interact()
-			if not g.below: break
-	prepare()
-	g.summon()
-	var start = frame
-	while g.mode=="play" and frame-start<2700:
-		pilot(g.boss.pos)
-	print("Fear   seconds ",(frame-start)/30,"   total foes ",g.kills,"   HP ",g.hp,"   damage taken ",damage_taken,"   final mode ",g.mode)
-	quit(0 if g.mode=="won" else 1)
+			if not g.below or g.depth!=depth: break
+	return g.aspects.size()==1 and g.mode=="returning"
+
+func matches():
+	var wins = [0,0]
+	for mobile in [false,true]:
+		for weapon in ["sword","staff","blade"]:
+			var victories = 0
+			var waves = 0
+			for trial in 20:
+				g.rng.seed = 3313+trial*89
+				g.kit.reset()
+				g.kit.ranks = {"vigor":2,"might":2,"nova":1,"dash":1,"whirl":1,"guard":2,"blink":1,"tempo":1}
+				for slot in ["chest","legs","head","hands","cape","feet"]:
+					var style = 1 if slot in ["chest","legs","head"] else 2
+					g.kit.gear[slot] = Catalog.garment(slot,style,2 if slot in ["chest","feet"] else 0)
+					g.kit.gear[slot].level = 2
+				g.kit.gear.ring1 = Catalog.ring(0,1)
+				g.kit.gear.ring2 = Catalog.ring(3,1)
+				g.kit.gear.weapon = Catalog.weapon(weapon,2,"lightning")
+				g.kit.gear.weapon.level = 3
+				g.kit.gear.weapon.damage = Catalog.damage(g.kit.gear.weapon)
+				g.stats = g.kit.stats()
+				g.hp = g.stats.hp
+				g.aspects = range(5)
+				g.travel(0,false)
+				g.enemies.clear()
+				var b = g.fight.spawn(g,"fear",g.world.arena+Vector2.RIGHT*87)
+				g.boss = b
+				g.pos = b.pos-Vector2.RIGHT*87
+				g.cam = b.pos
+				g.refresh()
+				for tick in 1800:
+					if g.mode!="play" or b.hp<=0: break
+					if mobile:
+						pilot(g.world.arena)
+					else:
+						var direction = g.pos.direction_to(b.pos)
+						g.mouse = (g.pos+direction*115-g.cam+Vector2(320,172))*2
+						g.held_attack = true
+						g.tick(DT)
+				victories += int(b.hp<=0)
+				waves += b.wave
+			wins[int(mobile)] += victories
+			print("mobile ",mobile,"  weapon ",weapon,"  wins ",victories,"/20  waves ",waves/20.0)
+	return wins[0]==0 and wins[1]>0 and wins[1]<60

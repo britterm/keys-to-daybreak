@@ -14,7 +14,7 @@ func snap(id):
 func run():
 	game = load("res://game.tscn").instantiate()
 	game.testing = true
-	game.save_path = "user://daybreak-gallery-test.save"
+	game.save_path = "user://aspects-gallery-test.save"
 	root.add_child(game)
 	game.set_process(false)
 	game.mouse = Vector2(760,340)
@@ -41,26 +41,60 @@ func run():
 	game.cam = game.pos
 	game.aim = Vector2.RIGHT
 	game.refresh()
-	game.fight.begin(game,"sweep")
-	for i in 11: game.tick(0.016)
-	await snap("sweep")
+	game.fight.begin(game,"slam")
+	for i in 20: game.tick(0.016)
+	await snap("strike")
+	for i in 26: game.tick(0.016)
+	await snap("cracks")
+	game.pos = game.world.doors[0].pos
+	game.cam = game.camera_target()
+	game.refresh()
+	await snap("threshold")
+	game.mode = "map"
+	await snap("seen")
+	game.mode = "play"
+	game.interact()
+	var dungeon = game.region
+	game.aspects = [dungeon]
+	game.begin_return()
+	game.dream_step(0.84)
+	await snap("old")
+	game.dream_step(0.19)
+	await snap("dissolve0")
+	game.dream_step(0.63)
+	await snap("dissolve1")
+	game.dream_step(0.31)
+	await snap("dissolve2")
+	game.dream_step(1.0)
+	await snap("new")
+	game.aspects = []
 	for i in 5:
-		game.travel(i,true)
+		game.travel(i,true,1)
+		game.pos = game.world.arena+Vector2(-80,5)
+		game.cam = game.pos
+		game.refresh()
+		await snap("below"+str(i))
+		game.travel(i,true,2)
 		game.pos = game.world.route[2]+Vector2(-55,5)
 		game.cam = game.pos
 		game.refresh()
 		game.chapter = 0
 		for j in 25: game.tick(0.016)
 		await snap("depths"+str(i))
+		game.travel(i,true,3)
 		game.pos = game.world.arena+Vector2(-100,10)
 		game.cam = game.pos
 		game.refresh()
-		for j in 44: game.tick(0.016)
+		for j in 53: game.tick(0.016)
 		await snap("boss"+str(i))
+		game.fight.hit(game,game.boss,9999,"slash",Vector2.ZERO,"attack")
+		await snap("victory"+str(i))
 		game.travel((i+1)%5,false)
 		game.chapter = 0
 		await snap("surface"+str(i))
-	game.keys = [0,1,2,3,4]
+		game.mode = "character"
+		await snap("journal"+str(i))
+		game.mode = "play"
 	game.summon()
 	for i in 45: game.tick(0.016)
 	await snap("fear")

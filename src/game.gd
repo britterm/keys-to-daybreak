@@ -1,6 +1,16 @@
 extends Node2D
 
-var save_path = "user://dream_1.save"
+var save_path = "user://dream_2.save"
+const FLOORS = 3
+const DISSOLVE = preload("res://src/dissolve.gdshader")
+const REVEAL_TIME = 1.68
+var depth = 0
+var discovered = []
+var entrances = []
+var floors = {}
+var shift_time = 0.0
+var veil = ColorRect.new()
+var old_save = ""
 const ASPECTS = ["isolation","failure","loss","judgment","unknown","fear"]
 const CAMP_RANGE = 128
 const INK = Color("101928")
@@ -25,7 +35,7 @@ var prior = "title"
 var region = 0
 var below = false
 var land_seed = 0
-var keys = []
+var aspects = []
 var journey = [0,1,2,3,4,0]
 var memory = 0.0
 var pos = Vector2.ZERO
@@ -71,9 +81,12 @@ var confirm_new = false
 var combo = 0
 var combo_time = 0.0
 var testing = false
+var closing = false
 var held_attack = false
 
 func _ready():
+	if not testing and not OS.has_feature("web"):
+		get_tree().auto_accept_quit = false
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	ui_font.base_font = preload("res://assets/fonts/Nunito.ttf")
 	ui_font.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"):700}
@@ -81,6 +94,15 @@ func _ready():
 	title_font.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"):800}
 	sound.setup(self)
 	available = FileAccess.file_exists(save_path)
+	if not available and not testing:
+		find_previous_run()
+	veil.name = "DreamWave"
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil.size = SCREEN
+	veil.material = ShaderMaterial.new()
+	veil.material.shader = DISSOLVE
+	veil.hide()
+	add_child(veil)
 	rng.randomize()
 	kit.reset()
 	stats = kit.stats()
@@ -91,6 +113,15 @@ func say(line, color = MINT, duration = 2.4):
 	note_color = color
 	note_life = duration
 
+func find_previous_run():
+	if FileAccess.file_exists("user://continued_1"): return
+	var old_folder = OS.get_user_data_dir().get_base_dir().path_join("Keys to Daybreak")
+	for candidate in ["user://dream_1.save",old_folder.path_join("dream_1.save")]:
+		if FileAccess.file_exists(candidate):
+			old_save = candidate
+			available = true
+			return
+
 func fresh():
 	rng.randomize()
 	kit.reset()
@@ -98,28 +129,53 @@ func fresh():
 	hp = stats.hp
 	run_time = 0.0
 	kills = 0
-	keys.clear()
+	aspects.clear()
 	var middle = [1,2,3,4]
 	middle.shuffle()
 	journey = [0]+middle+[0]
-	home = {}
 	called = false
 	confirm_new = false
-	travel(0, false)
+	travel(0,false)
 
-func travel(index, underground):
+func choose_entrances():
+	var remaining = []
+	for i in 5:
+		if i not in aspects: remaining.append(i)
+	var result = []
+	while remaining and result.size()<2:
+		result.append(remaining.pop_at(rng.randi_range(0,remaining.size()-1)))
+	return result
+
+func travel(index, underground, level=1):
 	if underground:
-		home = snapshot()
-	elif below:
+		if not below:
+			home = snapshot()
+		else:
+			floors[Vector2i(region,depth)] = snapshot()
+		var address = Vector2i(index,level)
+		if address in floors:
+			var going_up = below and level<depth
+			restore(floors[address])
+			floors.erase(address)
+			pos = world.arena if going_up else world.start
+			cam = camera_target()
+			refresh()
+			save_game()
+			return
+	else:
 		home = {}
+		floors.clear()
+		discovered = []
+		entrances = choose_entrances()
 	region = index
 	below = underground
+	depth = level if below else 0
 	land_seed = rng.randi()
-	world.build(region,below,land_seed)
+	world.build(region,below,land_seed,depth,entrances)
 	rested = false
 	camp = null
-	enemies.clear()
-	drops.clear()
+	enemies = []
+	drops = []
 	boss = {}
 	guide_target = -1
 	pos = world.start
@@ -127,9 +183,51 @@ func travel(index, underground):
 	reset_scene()
 	save_game()
 
+func retreat():
+	if depth>1:
+		travel(region,true,depth-1)
+	elif home:
+		floors[Vector2i(region,depth)] = snapshot()
+		restore(home)
+		home = {}
+		save_game()
+
+# Show the exact place we entered, including the state of the building.
+# The last autosave stays at the defeated guardian until the new land exists.
+func begin_return():
+	if home: restore(home)
+	mode = "returning"
+	shift_time = 0.0
+	chapter = 0
+	cam = pos.clamp(world.bounds.position+HALF,world.bounds.end-HALF)
+	fx.ring(pos,42,MINT)
+
+func dream_step(dt):
+	shift_time += dt
+	t += dt
+	fx.update(dt)
+	if mode=="returning" and shift_time>=1.0:
+		if DisplayServer.get_name()!="headless":
+			var previous = get_viewport().get_texture().get_image()
+			veil.material.set_shader_parameter("memory", ImageTexture.create_from_image(previous))
+			veil.material.set_shader_parameter("origin", (pos-cam+HALF)/(HALF*2.0))
+			veil.material.set_shader_parameter("progress",0.0)
+			veil.show()
+		travel(journey[aspects.size()],false)
+		mode = "revealing"
+		shift_time = 0.0
+		cam = pos
+		sound.play("shift")
+	elif mode=="revealing":
+		veil.material.set_shader_parameter("progress",minf(1,shift_time/REVEAL_TIME))
+		if shift_time>=REVEAL_TIME:
+			veil.hide()
+			veil.material.set_shader_parameter("memory",null)
+			mode = "play"
+
 func reset_scene():
 	for door in world.doors:
-		door.cleared = door.region in keys
+		door.cleared = door.region in aspects
 	fight.queued = ""
 	t = 0
 	held_attack = false
@@ -159,16 +257,20 @@ func snapshot():
 	var health = []
 	for prop in world.props:
 		health.append(prop.hp)
-	return {"region":region,"below":below,"seed":land_seed,"pos":pos,"hp_props":health,
+	return {"depth":depth,"entrances":entrances.duplicate(),"discovered":discovered.duplicate(),
+		"region":region,"below":below,"seed":land_seed,"pos":pos,"hp_props":health,
 		"enemies":enemies.duplicate(true),"drops":drops.duplicate(true),"camp":camp,
 		"rested":rested,"target":guide_target,"called":called}
 
 func restore(data):
 	region = data.region
 	below = data.below
+	depth = data.depth
+	entrances = data.entrances
+	discovered = data.discovered
 	land_seed = data.seed
 	pos = data.pos
-	world.build(region,below,land_seed)
+	world.build(region,below,land_seed,depth,entrances)
 	for i in mini(world.props.size(),data.hp_props.size()):
 		world.props[i].hp = data.hp_props[i]
 	enemies = data.enemies
@@ -188,16 +290,20 @@ func save_game():
 		return
 	var file = FileAccess.open(save_path+".tmp",FileAccess.WRITE)
 	if file:
-		file.store_var({"scene":snapshot(),"journey":journey,"home":home,"keys":keys,"hp":hp,"kit":kit.pack(),
+		file.store_var({"scene":snapshot(),"floors":floors,"journey":journey,"home":home,"aspects":aspects,"hp":hp,"kit":kit.pack(),
 			"kills":kills,"time":run_time,"state":rng.state})
 		file.close()
 		available = DirAccess.rename_absolute(save_path+".tmp",save_path)==OK
-	if not available:
+	if not file or not available:
 		say("Could not save this dream.",RED)
+	elif old_save!="":
+		var marker = FileAccess.open("user://continued_1", FileAccess.WRITE)
+		if marker: marker.close()
+		old_save = ""
 	save_clock = 0
 
 func resume_game():
-	var file = FileAccess.open(save_path,FileAccess.READ)
+	var file = FileAccess.open(old_save if old_save!="" else save_path,FileAccess.READ)
 	if not file:
 		return
 	var data = file.get_var()
@@ -207,12 +313,20 @@ func resume_game():
 	kit.unpack(data.kit)
 	stats = kit.stats()
 	home = data.home
-	keys = data.keys
+	aspects = data.get("aspects",data.get("keys",[]))
 	journey = data.get("journey",journey)
 	hp = data.hp
 	kills = data.kills
 	run_time = data.time
 	rng.state = data.state
+	if not data.scene.has("depth"):
+		# Earlier maps cannot be replayed with the new geometry. Keep the
+		# traveler's progress, leave the old file intact, and start on safe ground.
+		called = false
+		travel(journey[aspects.size()],false)
+		say("Your journey continues in a changed landscape.",GOLD,4)
+		return
+	floors = data.floors
 	restore(data.scene)
 
 func finish(win):
@@ -222,13 +336,18 @@ func finish(win):
 		DirAccess.remove_absolute(save_path)
 	held_attack = false
 	sound.theme("wayfarer" if win else "drift")
-	sound.play("key" if win else "fall")
+	sound.play("aspect" if win else "fall")
 
 func camera_target():
 	var center = pos + (mouse/2.0-HALF).limit_length(90)*0.23
 	return center.clamp(world.bounds.position+HALF,world.bounds.end-HALF)
 
 func refresh():
+	if not below:
+		for door in world.doors:
+			if door.region not in discovered and pos.distance_to(door.pos)<=205:
+				discovered.append(door.region)
+				say("Discovered  ·  "+door.name, GOLD)
 	nearby.clear()
 	for obj in world.props:
 		if obj.hp > 0 and pos.distance_squared_to(obj.pos) < 350*350:
@@ -297,17 +416,21 @@ func interactable():
 		if dist < nearest:
 			nearest = dist
 			result = {"type":"take","index":i,"label":"Take  ·  "+item.item.name}
-	if result and nearest<21:
+	if result and nearest<21 and kit.bag.size()<kit.CAPACITY:
 		return result
 	if below:
-		if region in keys and pos.distance_to(world.arena)<48:
-			return {"type":"exit","label":"Step into a new dawn"}
+		if pos.distance_to(world.arena)<40:
+			if region in aspects:
+				return {"type":"exit","label":"Return through the dream"}
+			if depth<FLOORS:
+				return {"type":"down","label":"Descend to floor %d"%(depth+1)}
 		if pos.distance_to(world.start)<29:
-			return {"type":"back","label":"Return to the surface" if region not in keys else "Step into a new dawn"}
+			if region in aspects: return {"type":"exit","label":"Return through the dream"}
+			return {"type":"back","label":"Return to the surface" if depth==1 else "Ascend to floor %d"%(depth-1)}
 	else:
 		for d in world.doors:
 			if d.pos.distance_to(pos)<39:
-				return {"type":"door","index":d.region,"label":d.name+("  ·  Cleared" if d.region in keys else "  ·  Enter")}
+				return {"type":"door","index":d.region,"label":d.name+("  ·  Cleared" if d.region in aspects else "  ·  Enter")}
 	if result:
 		return result
 	if camp!=null and pos.distance_to(camp)<34:
@@ -326,23 +449,19 @@ func interact():
 			else:
 				say("Bag full. Drop gear with B or salvage at camp.",RED)
 		"rest": open_bag(true)
-		"exit","back":
-			if region in keys:
-				travel(journey[keys.size()],false)
-			elif home:
-				restore(home)
-				home = {}
-				save_game()
+		"down": travel(region,true,depth+1)
+		"back": retreat()
+		"exit": begin_return()
 		"door":
-			if called or obj.index in keys:
+			if called or obj.index in aspects:
 				say("This fear has passed.",GOLD)
 			else:
 				travel(obj.index,true)
 		_: say("Move closer to an item or doorway.")
 
 func summon():
-	if below or keys.size()<5 or called:
-		say("Gather all five keys, then call Fear on the surface.",GOLD)
+	if below or aspects.size()<5 or called:
+		say("Conquer five aspects, then call Fear on the surface.",GOLD)
 		return
 	called = true
 	var place = pos
@@ -359,6 +478,7 @@ func summon():
 	save_game()
 
 func _input(event):
+	if mode in ["returning","revealing"]: return
 	mouse = get_local_mouse_position()
 	var key = event.keycode if event is InputEventKey and event.pressed and not event.echo else KEY_NONE
 	var click = event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed
@@ -390,7 +510,7 @@ func _input(event):
 		return
 	if key==KEY_NONE and not click and not (event is InputEventMouseButton and event.pressed):
 		return
-	if key==KEY_M and mode!="map" and mode!="play":
+	if key==KEY_M and mode in ["title","pause","won","dead"]:
 		sound.toggle()
 		return
 	if mode!="play":
@@ -408,6 +528,7 @@ func _input(event):
 			prior = "play"
 			mode = "help"
 		KEY_M: mode="map"
+		KEY_V: mode="character"
 		KEY_F: interact()
 		KEY_R: summon()
 		KEY_SPACE,KEY_SHIFT: fight.begin(self,"dash")
@@ -429,6 +550,18 @@ func _exit_tree():
 	sound.stop()
 
 func _notification(what):
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and not testing and not closing:
+		closing = true
+		set_process(false)
+		set_process_input(false)
+		# While the old world is being shown the last safe checkpoint is the portal.
+		if mode in ["play","bag","camp","pause","map","character"] or (mode=="help" and prior!="title"):
+			save_game()
+		sound.stop()
+		# Let the audio mixer release active playback before tearing down the scene.
+		await get_tree().create_timer(0.12).timeout
+		get_tree().quit()
+		return
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and mode=="play" and not testing:
 		mode = "pause"
 		held_attack = false
@@ -439,7 +572,9 @@ func _process(delta):
 	age += dt
 	mouse = get_local_mouse_position()
 	sound.update(dt)
-	if mode=="play":
+	if mode in ["returning","revealing"]:
+		dream_step(dt)
+	elif mode=="play":
 		if stun>0:
 			stun -= dt
 		else:
@@ -457,6 +592,8 @@ func tick(dt):
 	shake = maxf(0,shake-dt*22)
 	pain = maxf(0,pain-dt*2.7)
 	invulnerable -= dt
+	for prop in nearby:
+		if prop.get("shake",0)>0: prop.shake = maxf(0,prop.shake-dt)
 	for a in cooldown:
 		cooldown[a] -= dt
 	var cursor = mouse/2.0-HALF+cam
@@ -500,7 +637,10 @@ func _draw():
 		ui.cover(self)
 	else:
 		fx.draw_world(self)
-		if mode in ["camp","bag"]:
+		if mode in ["returning","revealing"]: return
+		if mode=="character":
+			ui.character(self)
+		elif mode in ["camp","bag"]:
 			kit.draw(self,mouse,art,age)
 		else:
 			ui.hud(self)

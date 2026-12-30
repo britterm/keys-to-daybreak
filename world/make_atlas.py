@@ -526,80 +526,319 @@ for x in [45,77]:
     box(x,63,6,44,wood[3]);box(x,63,2,43,wood[5])
     for y in [63,95]:box(x-1,y,8,3,stone[1]);pt(x+1,y+1,white)
 oval(64,76,13,14,wood[0]);box(51,75,27,33,black);oval(64,76,12,12,black)
+for x in [55,72]:
+    line(x,87,x,110,wood[3],3)
+    line(x,88,x,109,wood[5])
 for y in range(4):
-    box(52,96+y*4,25,3,stone[1+y]);box(52,96+y*4,25,1,stone[2+y])
+    box(56,90+y*5,16,3,wood[1+y]);box(56,90+y*5,16,1,wood[2+y])
 gem(64,53,magic[0]);lantern(44,76);lantern(84,76)
 for x,y in [(16,52),(21,54),(24,55),(89,55),(95,51),(100,47),(107,55),(40,43),(37,49)]:
     vine(x,y,ri(10,32),grass[0])
 for x in [21,30,98,105]:
     leaf_mass(x,101,ri(6,9),trees[0],3)
 outline();done('house')
-for b in range(1,5):
-    begin(124,100)
-    u=walls[b];m=magic[b]
-    if b==1:
-        for j in range(7):
-            for i in range(4):
-                tile_block(14+24*i,35+j*8,24,8,u)
-        for x in [25,98]:
-            for j in range(8):tile_block(x-8,20+j*9,16,9,u)
-            tile_block(x-11,17,22,6,u)
-            tile_block(x-12,85,24,8,u)
-            box(x-2,28,4,46,u[0]);box(x-7,39,14,4,u[0])
-            lantern(x,57)
-        for j in range(6):tile_block(26+j*12,28,12,9,u)
-        poly([(16,30),(62,7),(108,30)],u[0]);poly([(23,28),(62,10),(101,28)],u[3])
-        line(15,28,62,5,u[4],5);line(62,5,109,28,u[4],5)
-        line(15,26,62,3,u[6],2);line(62,3,109,26,u[6],2)
-        # Skull relief
-        oval(62,20,7,6,u[5]);box(58,21,9,6,u[5])
-        for x in [59,65]:oval(x,20,2,2,u[0])
-        for x in [60,63]:box(x,25,1,2,u[0])
-        for x in [19,23,32,94,101,107]:vine(x,24,ri(19,47),grass[0])
-    else:
-        for j in range(5):
-            half=24+j*6
-            for x in range(62-half,63+half,15):
-                rock(x,39+j*13,ri(12,18),ri(17,27),u)
-        if b==2:
-            for x in [30,40,74,89,97]:vine(x,22,ri(19,43),grass[0])
-            mushroom(33,41,15,18,m)
-            mushroom(87,46,21,23,trees[2])
-            mushroom(65,28,11,10,m)
-        elif b==3:
-            for x in [21,39,88,97]:
-                for y in range(30,90):
-                    x+=ri(-1,1)
-                    box(x,y,2,1,pick(m[1:4]))
-            for x in [32,92]:
-                rock(x,72,12,60,u)
-                crystal(x,58,5,38,2,m)
-        elif b==4:
-            crystal(38,39,10,29,-9,m);crystal(72,32,8,29,10,m)
-    oval(62,66,26,28,u[0]);box(36,64,53,25,u[0])
-    oval(62,68,19,22,black);box(43,66,39,27,black)
-    for i in range(9):
-        a=i*pi/8;x=62+round(cos(a)*24);y=66-round(sin(a)*24)
-        poly([(x-6,y-4),(x+5,y-5),(x+6,y+4),(x-4,y+6)],u[0])
-        poly([(x-5,y-3),(x+4,y-4),(x+5,y+3),(x-3,y+4)],u[3])
-        box(x-4,y-3,8,1,u[5]);pt(x-4,y-2,u[6])
-    for x in [33,81]:
-        for j in range(3):tile_block(x,70+j*8,11,8,u)
-    gem(62,41,m)
+# A stone sarcophagus, overgrown sinkhole, furnace and floating geode.
+def skull(x,y,r,u):
+    oval(x,y,r+1,r,u[0]);oval(x,y,r,r-1,u[5]);oval(x,y-2,r-2,r-3,u[6])
+    box(x-r+3,y,r*2-5,r+1,u[5])
+    for s in [-1,1]:
+        oval(x+s*(r//2),y,r//3,r//3,u[0]);pt(x+s*(r//2),y-1,magic[1][3])
+    line(x-1,y+4,x,y+2,u[1]);line(x+1,y+4,x,y+2,u[1])
+    for k in range(x-r+4,x+r-3,3):box(k,y+r-2,1,3,u[1])
+def chain(a,b,c0,h):
+    for y in range(b,h,5):
+        box(a-2,y,5,5,ink);box(a-1,y,3,4,c0[3])
+        pt(a,y+1,c0[1]);line(a-1,y,a+1,y,c0[5])
+        box(a,y+2,1,5,c0[1])
+def flame(x,y,h,m):
+    for i in range(3):
+        x0=x+i*4-4
+        poly([(x0-4,y),(x0+ri(-4,4),y-h+ri(0,7)),(x0+3,y)],m[1])
+        poly([(x0-3,y-1),(x0+ri(-3,3),y-h+ri(4,9)),(x0+2,y-1)],m[3])
+    poly([(x-4,y-1),(x+1,y-h+8),(x+4,y-1)],m[5])
+def grave(x,y,w,h,p):
+    box(x-w,y-h,w*2,h,p[0])
+    oval(x,y-h,w,w,p[0])
+    box(x-w+1,y-h,w*2-2,h-2,p[2])
+    oval(x,y-h,w-1,w-1,p[2])
+    oval(x-1,y-h,w-1,w-3,p[3])
+    line(x-w+1,y-h,x-1,y-h-w+1,p[5])
+    line(x-w+1,y-h+1,x-w+1,y-4,p[4])
+    for i in range(3):
+        box(x-3,y-h+4+i*2,ri(2,6),1,p[1])
+    box(x-w-1,y-3,w*2+3,5,p[1])
+    box(x-w-1,y-4,w*2+2,2,p[3])
+    vine(x+w-2,y-h,ri(3,9),grass[0])
+def coffin(x,y,w,h,p):
+    pts=[(x-w//2,y),(x+w//2,y),(x+w,y+h//4),(x+int(w*.64),y+h),(x-int(w*.64),y+h),(x-w,y+h//4)]
+    poly(pts,p)
+def ring(x,y,w,h,p,t=1):
+    d.ellipse((x-w,y-h,x+w,y+h),width=t,outline=p)
+u=walls[1];m=magic[1]
+begin(132,112)
+for x,y,w,h in [(17,86,9,45),(109,83,8,54),(91,70,11,46),(35,71,13,41),(118,93,8,27),(10,94,6,25)]:
+    grave(x,y,w,h,u)
+for j in range(6):
+    tile_block(44+j*8,73,8,12,u)
+for x in [40,91]:
+    for j in range(7):tile_block(x-8,35+j*8,16,8,u)
+    tile_block(x-11,31,22,7,u)
+    tile_block(x-10,86,20,7,u)
+    box(x-2,39,4,43,u[0]);box(x-6,47,13,3,u[0])
+    chain(x-3,30,stone,81)
+    vine(x+6,34,31,grass[0])
+    lantern(x,62)
+for j in range(6):
+    tile_block(36+j*10,23,10,9,u)
+poly([(27,26),(66,4),(105,26)],u[1]);poly([(36,22),(66,9),(96,22)],u[3])
+line(26,27,66,5,u[4],5);line(66,5,106,27,u[4],5)
+line(26,24,66,2,u[6],2);line(66,2,106,24,u[6],2)
+skull(66,19,10,u)
+for x in [29,40,91,101]:vine(x,26,ri(9,27),grass[0])
+for i,(w,h,p0) in enumerate([(26,69,u[0]),(24,68,u[4]),(22,66,u[2]),(20,63,u[5]),(18,62,u[0]),(17,62,black)]):
+    coffin(66,33+i,w,h,p0)
+for x in [27,102]:
+    for y in range(80,96,5):tile_block(x-7,y,16,5,u)
+    box(x-2,68,5,14,u[0]);box(x-1,69,2,13,u[5]);box(x-7,66,15,4,u[1]);box(x-7,66,15,1,u[4])
+    flame(x,66,16,m)
+for x,y in [(31,95),(112,96),(97,102),(16,100),(41,103)]:
+    skull(x,y,6,u)
+    vine(x-4,y,5,grass[0])
+for x,y in [(51,85),(81,85),(58,97),(74,97)]:
+    box(x-1,y-6,3,7,wood[1]);box(x-1,y-6,2,6,sand);box(x-1,y-9,2,3,m[4])
+outline();done('crypt')
+
+begin(156,116)
+u=walls[2];m=magic[2];p=trees[0]
+for y,w in [(71,53),(83,59),(92,66)]:
+    for x in range(78-w,79+w,16):
+        rock(x,y,ri(12,18),ri(22,39),u)
+for x,y,w,h in [(121,74,30,43),(51,56,21,35),(86,68,24,40),(18,79,14,24)]:
+    mushroom(x,y,w,h,trees[2] if x in [121,51] else m)
+    for i in range(w):
+        a=x+ri(-w//2,w//2); n=y-h-ri(0,w//2-2)
+        box(a,n,ri(1,3),ri(1,2),p[7] if x in [121,51] else m[4])
+# Root-arches framing the black sinkhole.
+oval(78,80,34,34,ink);oval(78,85,31,26,black)
+for k in range(5):
+    shift=k*4
+    pts=[(8+shift,88),(40,68+shift),(67,48+shift),(94,46+shift),(113,66+shift),(131,74+shift),(146,81+shift)]
+    d.line(pts,fill=u[0],width=8)
+    d.line(pts,fill=u[2+k%2],width=6)
+    d.line([(x,y-2) for x,y in pts],fill=u[4],width=1)
+for s in [-1,1]:
+    for x,y,r in [(32,46,11),(57,73,15),(24,52,9),(37,54,9),(44,67,9),(7,46,12)]:
+        leaf_mass(78+x*s,y,r,p,2)
+    for i in range(12):
+        x=ri(2,45)
+        vine(78+s*x,47+(x//3),ri(4,27),grass[0])
+    for x,y,w in [(32,98,9),(44,85,12),(56,97,8),(64,92,5),(24,96,6)]:
+        mushroom(78+s*x,y,w,ri(8,22),m if x%3 else trees[2])
+    for i in range(7):
+        rock(78+ri(19,65)*s,ri(99,109),ri(4,10),ri(4,11),u)
+for x in [60,75,88]:mushroom(x,45,ri(4,7),ri(5,11),m)
+outline();done('cave')
+
+begin(148,133)
+u=walls[3];m=magic[3]
+for s in [-1,1]:
+    x=74+45*s
+    for j in range(7):tile_block(x-9,25+j*12,18,12,u)
+    tile_block(x-12,21,24,7,u)
+    tile_block(x-11,17,22,5,u)
+    flame(x,17,13,m)
+    for j in range(5):
+        x=74+s*(40+j*4)
+        rock(x,104+j*3,13,96-j*13,u)
+        line(x-2,52+j*9,x-4,82+j*4,m[2])
+    for j in range(7):
+        x=74+s*(29+j*4)
+        crystal(x,99,6,ri(29,61),s*ri(7,15),u)
+for j in range(7):
+    for i in range(5):
+        tile_block(34+i*16,45+j*10,16,10,u)
+# Slag furnace with a hanging set of jagged iron teeth.
+for i in range(3):
+    x=42-i*3;y=55-i*4
+    poly([(x,y),(74,y-22),(148-x,y),(148-x,y+11),(74,y-11),(x,y+11)],u[1])
+    line(x,y+1,74,y-22,wood[3],3);line(74,y-22,148-x,y+1,wood[2],3)
+    line(x,y+1,74,y-22,wood[5]);line(74,y-22,148-x,y+1,wood[4])
+gem(74,34,m)
+for s in [-1,1]:
+    x=74+s*26
+    box(x-5,56,11,54,u[0]);box(x-3,58,7,51,u[2]);box(x-2,58,1,51,m[1])
+    chain(x,58,stone,112)
+    for y in [59,80,103]:tile_block(x-6,y,12,6,wood)
+for inset,col in [(0,u[0]),(2,m[2]),(4,u[1]),(6,black)]:
+    x=53+inset;y=52+inset
+    poly([(x,y+8),(74,y-8),(148-x,y+8),(148-x,118),(x,118)],col)
+for j in range(5):
+    x=58+j*8
+    h=ri(12,21)
+    poly([(x-5,59),(x+4,59),(x,59+h)],stone[1])
+    poly([(x-4,60),(x,60),(x,57+h)],u[4])
+    line(x-4,60,x,59+h,wood[4])
+    box(x-4,56,8,4,u[2]);pt(x,57,m[4])
+for s in [-1,1]:
+    for x,y,w,h in [(27,122,11,14),(45,116,15,21),(61,123,9,11)]:
+        rock(74+s*x,y,w,h,u)
+    flame(74+s*45,102,22,m)
+    for j in range(8):
+        x=74+s*(31+j*3);y=ri(52,94)
+        box(x,y,1,ri(2,5),pick(m[2:]))
+outline();done('vault')
+
+begin(142,126)
+u=walls[4];m=magic[4]
+for s in [-1,1]:
     for j in range(4):
-        box(44-j,81+j*4,37+2*j,4,u[0]);box(44-j,81+j*4,37+2*j,2,u[j+1])
-        box(45-j,81+j*4,34+j,1,u[j+2])
-    for x in [18,27,97,108]:
-        if b==2:mushroom(x,89,ri(7,11),ri(10,23),m)
-        elif b==4:crystal(x,90,ri(5,8),ri(16,36),ri(-7,7),m)
-        else:rock(x,92,ri(7,13),ri(10,21),u)
-    if b in [1,3]:
-        for x in [29,94]:
-            box(x-2,66,4,23,u[0]);box(x-1,66,2,22,u[4]);box(x-5,63,11,5,u[1])
-            for i in range(5):
-                y=ri(51,58)
-                line(x+ri(-3,3),y,x,62,m[i],ri(2,5))
-    outline();done(['','crypt','cave','vault','chasm'][b])
+        crystal(71+s*(18+j*10),106,9,ri(53,83),s*ri(8,21),u)
+    for x,y,h,t in [(54,98,40,8),(41,89,64,4),(30,70,45,2),(17,41,33,-3)]:
+        crystal(71+s*x,y,7,h,s*t,m)
+    for x,y in [(14,57),(49,28),(52,45),(61,50),(31,16),(24,8)]:
+        gem(71+s*x,y,m)
+for j in range(12):
+    rock(ri(16,128),ri(98,116),ri(7,18),ri(9,17),u)
+# A mirror torn into a long rift instead of an arched doorway.
+for w,top,col in [(36,4,u[0]),(33,9,m[2]),(31,11,m[4]),(29,14,u[2]),(25,18,u[0]),(22,20,black)]:
+    poly([(71,top),(71+w,64),(71+w-13,112),(71-w+13,112),(71-w,64)],col)
+for s in [-1,1]:
+    for x,y,h,t,w in [(42,119,35,15,8),(29,99,47,6,8),(22,78,36,9,5),(12,48,25,4,4),(24,113,25,-2,6)]:
+        crystal(71+s*x,y,w,h,s*t,m)
+    for i in range(5):
+        gem(71+s*(9+i),62+i*8,m)
+outline();done('chasm')
+
+# Foundations persist after a building is broken.
+for b in range(5):
+    u=walls[b];m=magic[b]
+    begin(94,54)
+    if b==0:
+        # Open trap door and a rope ladder. Splintered slats sit on the rim.
+        for y in range(17,51,6):
+            tile_block(20,y,54,6,wood)
+        box(30,18,34,30,wood[1]);box(32,19,30,27,black)
+        for s in [-1,1]:
+            x=47+18*s
+            box(x-1,18,4,29,wood[4]);box(x-1,18,1,29,wood[6])
+            line(47+s*8,45,47+s*7,24,wood[2],2)
+            for y in [19,38]:
+                box(x-1,y,5,4,stone[1]);pt(x+1,y+1,stone[6])
+        for y in range(28,46,5):
+            box(39,y,17,2,wood[1+(y-28)//5]);pt(41,y,wood[5])
+    if b==1:
+        for i in range(5):tile_block(18+11*i,33,11,9,u)
+        coffin(47,6,22,43,u[1]);coffin(47,7,20,41,u[4])
+        coffin(47,9,18,37,u[2]);coffin(47,10,16,35,black)
+        for s in [-1,1]:
+            skull(47+s*24,37,5,u)
+            box(47+s*16,37,2,9,m[3]);pt(47+s*16,37,white)
+    if b==2:
+        for radius,col in [(34,u[0]),(32,u[2]),(29,u[4]),(26,u[1]),(22,black)]:
+            oval(47,30,radius,radius//2,col)
+        for x in [19,23,70,74]:mushroom(x,41,5,ri(7,14),m)
+        for x in range(25,65,5):vine(x,41,ri(3,8),grass[0])
+    if b==3:
+        pts=[(25,9),(35,15),(48,7),(55,17),(63,12),(65,28),(82,43),(63,41),(55,47),(39,42),(18,48),(24,35),(16,29),(29,28)]
+        for f,c in [(1.15,u[0]),(1,m[2]),(.92,m[4]),(.82,m[1]),(.68,black)]:
+            poly([(47+int((x-47)*f),28+int((y-28)*f)) for x,y in pts],c)
+        for x in [18,74]:rock(x,46,6,8,u)
+    if b==4:
+        oval(47,31,35,16,u[0])
+        for k in range(11):
+            x=47+round(cos(k*2*pi/11)*32);y=31+round(sin(k*2*pi/11)*12)
+            crystal(x,y,4,ri(7,15),ri(-6,6),m)
+        for i,r in enumerate([26,24,23,20,16]):
+            poly([(47,18+i*2),(47+r,31),(47,49-i*2),(47-r,31)],[u[0],m[4],m[1],u[0],black][i])
+    outline();done(f'threshold{b}')
+# Inhabited only by wildflowers. These landmarks never lead below.
+for k in range(3):
+    begin(138,96)
+    u=pal('262338 3c3441 564552 76606a 968185 b59b8d d5c090')
+    if k==0:
+        # Broken half-timbered inn. The window is boarded shut.
+        for x in [16,58,100]:
+            h=ri(42,71)
+            tile_block(x,85-h,7,h,wood)
+            line(x+2,85-h,x+2,79-h,wood[4])
+        line(58,36,103,80,wood[1],7);line(58,35,103,79,wood[4],4)
+        line(58,34,103,78,wood[5])
+        line(17,32,66,13,wood[1],8);line(17,30,66,11,wood[3],5)
+        line(17,28,66,9,wood[5],2)
+        for x,h in [(16,39),(31,21),(46,31),(61,46),(76,24),(91,31)]:
+            for y in range(78,78-h,-8): tile_block(x,y,15,8,u)
+        for x,y in [(13,31),(33,24),(53,17)]:
+            tile_block(x,y,16,6,roof)
+        for x in [22,49]:
+            tile_block(x,34,5,35,wood)
+        for y in [31,62]:tile_block(20,y,37,5,wood)
+        for y in [42,53]:
+            line(18,y+4,57,y-2,wood[1],6);line(18,y+3,57,y-3,wood[4],4)
+            line(18,y+1,57,y-5,wood[5]);pt(23,y+2,ink);pt(50,y-2,ink)
+        for y in range(74,13,-8):
+            tile_block(97,y,18,8,u)
+        tile_block(96,11,13,7,u)
+        for x,y in [(14,28),(26,30),(59,15),(102,15),(109,21)]:
+            vine(x,y,ri(20,41),grass[0])
+    elif k==1:
+        # A fallen clock face tangled in ivy, beside two snapped columns.
+        for x,h in [(20,63),(101,26)]:
+            for y in range(81,81-h,-9): tile_block(x,y,18,9,u)
+            tile_block(x-6,81-h,28,7,u);tile_block(x-4,81-h-5,20,5,u)
+            for n in range(4):vine(x+n*5,81-h,ri(8,27),grass[0])
+        for w,col in [(32,u[0]),(31,u[3]),(27,u[2]),(24,wood[4]),(23,wood[2]),(21,u[0])]:
+            oval(67,58,w,w,col)
+        for n in range(12):
+            x=cos(pi*n/6);y=sin(pi*n/6)
+            line(67+19*x,58+19*y,67+16*x,58+16*y,sand,1)
+            if n%3==0:gem(67+round(x*27),58+round(y*27),wood)
+        line(67,58,64,44,wood[5],2);line(67,58,79,63,sand,2)
+        oval(67,58,2,2,wood[6])
+        for x in [40,44,51,55,61,87,93]:
+            vine(x,56-round((28*28-min(27,abs(x-67))**2)**.5),ri(14,34),grass[0])
+        for x in range(44,83,11):leaf_mass(x,33+ri(-6,3),7,trees[0],2)
+        d.line([(61,44),(69,63),(59,70),(66,74),(68,83)],u[1],3)
+    else:
+        # The ribs of a sunken boat and a wind-torn pennant.
+        tile_block(68,13,6,66,wood)
+        line(71,13,71,7,wood[5],2)
+        poly([(73,14),(104,8),(99,15),(113,21),(106,21),(118,26),(101,23),(91,29),(73,33)],roof[1])
+        poly([(73,15),(101,11),(96,15),(110,23),(101,20),(89,27),(73,31)],roof[4])
+        line(75,16,99,11,roof[6])
+        for x in range(78,98,4):line(x,16,x+5,24,roof[3],2)
+        for x,y in [(22,46),(117,50)]:
+            line(70,15,x,y,ink,2);line(70,15,x,y,wood[4])
+            for n in range(5):
+                line(x,58,x+ri(-6,6),ri(38,57),wood[2],3)
+        for i in range(5):
+            y=50+i*7
+            pts=[(9+i*3,y-8),(43,y+3),(78,y+4),(113,y-1),(132-i*3,y-12)]
+            d.line(pts,fill=wood[1],width=8)
+            d.line(pts,fill=wood[3+i%2],width=5)
+            d.line([(x,y-2) for x,y in pts],fill=wood[5],width=1)
+            for x in range(42,91,13):pt(x,y+3,wood[1])
+        for x in range(30,112,18):
+            line(x,82,x-4,46,wood[1],5);line(x,82,x-4,46,wood[4],3)
+            box(x-4,49,4,3,stone[2]);pt(x-3,50,sand)
+            vine(x-1,52,ri(16,28),grass[0])
+    for x in [16,30,44,83,97,110,121]:
+        if ri(0,1): leaf_mass(x,83,ri(5,11),trees[0],3)
+        else: rock(x,89,ri(5,10),ri(6,13),u)
+    for j in range(27):
+        x=ri(10,126);y=ri(84,92)
+        box(x,y,ri(1,4),1,pick(grass[0][1:5]))
+        if j%3==0:
+            line(x,y,x-1,y-5,grass[0][4],2);box(x-2,y-7,3,3,pick(flowers[0]));pt(x-1,y-6,white)
+    outline()
+    for biome in range(5):
+        layer=im.copy()
+        # Match the leaves and weathering to the surrounding land.
+        if biome:
+            lookup=dict(zip(trees[0],trees[biome]))
+            lookup.update(dict(zip(grass[0],grass[biome])))
+            pixels=layer.get_flattened_data() if hasattr(layer,"get_flattened_data") else layer.getdata()
+            layer.putdata([lookup.get(px,px) for px in pixels])
+        sprites[f'ruin{biome}_{k}']=layer
 for i,(w,h) in enumerate([(24,4),(36,7),(46,9),(37,5)]):
     begin(w*2,h*2)
     oval(w,h,w,h,rgba(ink,48));oval(w,h,int(w*.78),int(h*.8),rgba(ink,75))
@@ -893,6 +1132,93 @@ for b in range(5):
                 line(x,y,x1,y1,m[2 if i%3 else 3])
                 x=x1;y=y1
     done(f'floor_mark{b}')
+# Two floor-specific sets complement the middle-floor monuments.
+for b in range(5):
+    u=walls[b];m=magic[b]
+    begin(64,74)
+    if b==0:
+        # Larder stacked with jars, bulbs and baskets.
+        tile_block(9,60,44,9,wood)
+        for x in [10,48]:tile_block(x,18,5,44,wood)
+        for y in [15,37,56]:
+            tile_block(6,y,52,6,wood)
+        for y in [35,55]:
+            for x in [19,32,45]:
+                p=pick([trees[1],magic[0],grass[0],stone])
+                oval(x,y-6,5,6,p[1]);oval(x-1,y-6,4,6,p[3])
+                box(x-2,y-13,5,3,wood[4]);box(x-4,y-10,8,2,sand)
+                box(x-3,y-7,2,3,p[5])
+        for x in [10,24,39,53]:
+            vine(x,16,ri(5,21),grass[0])
+        for x in [19,27,43]:
+            oval(x,12,5,3,pick(roof[3:6]));pt(x-1,11,white);pt(x,8,wood[2])
+    if b==1:
+        # Last lights of a vigil.
+        tile_block(7,63,50,8,u);tile_block(15,47,34,16,u)
+        tile_block(10,42,44,6,u);tile_block(18,34,28,8,u)
+        for x,y in [(19,37),(43,37),(15,41),(50,41),(27,36),(36,35),(31,37)]:
+            h=ri(7,21);box(x-2,y-h,5,h,u[4]);box(x-1,y-h,3,h,sand)
+            box(x-2,y-h,4,2,white);box(x-2,y-h,1,5,white)
+            line(x,y-h-3,x+1,y-h-8,m[2],3);line(x,y-h-3,x,y-h-6,m[5])
+        skull(32,53,8,u);vine(49,42,16,grass[0])
+    if b==2:
+        # Spore-filled fallen logs.
+        for x,y,r in [(28,53,18),(36,34,14),(47,56,11),(15,60,10)]:
+            rock(x,y,r,r,wood)
+            leaf_mass(x,y-r+3,r-3,trees[0],1)
+            for j in range(3):
+                mushroom(x+ri(-9,9),y,ri(4,7),ri(8,13),m)
+        for x in [24,30,40]:vine(x,37,ri(10,22),grass[0])
+    if b==3:
+        # Iron cauldron lifted on a fire grate.
+        for x in [19,45]:
+            line(x,42,x-3,65,u[1],6);line(x,43,x-3,65,u[5],2)
+        flame(31,65,18,m)
+        for j in range(5):tile_block(7+10*j,64,10,6,u)
+        oval(32,37,20,17,u[0]);oval(32,36,18,16,u[3])
+        oval(35,36,15,14,u[2]);oval(32,33,23,9,u[0])
+        oval(32,31,23,8,u[5]);oval(32,31,21,6,u[0])
+        oval(32,32,18,5,m[1])
+        for i in range(18):box(ri(18,46),ri(28,34),ri(2,4),1,pick(m[2:5]))
+        for x in [12,52]:
+            chain(x,12,u,29);tile_block(x-3,10,8,6,u)
+    if b==4:
+        # Fractured columns holding a prism.
+        for x in [19,45]:
+            tile_block(x-7,56,14,9,u);tile_block(x-5,25,10,33,u);tile_block(x-7,19,14,9,u)
+            crystal(x,19,4,14,0,m)
+        tile_block(10,64,44,6,u)
+        crystal(32,60,9,34,0,m)
+        for x in [11,53]:crystal(x,67,5,21,-3 if x<32 else 3,m)
+    outline();done(f'upper{b}')
+    # Five heraldic standards hung in each final ward.
+    begin(64,74)
+    cloth=[pal('291d36 412957 663f70 b57089 d9957e ffca82'),
+           pal('222135 343349 496666 659a7a a9c384 f1e7a2'),
+           pal('142239 14384e 23576a 399b9e 58d8b3 e0ffbf'),
+           pal('28172d 471b2e 792332 c23a34 ff8540 ffe57a'),
+           pal('191632 29204c 403577 7b55ba 98acfa e0ceff')][b]
+    tile_block(8,65,48,6,u);tile_block(13,59,38,7,u)
+    for x in [14,46]:
+        tile_block(x-2,10,7,54,u)
+        tile_block(x-4,55,11,6,u)
+        tile_block(x-4,7,11,7,u)
+        gem(x+1,6,m)
+    tile_block(7,12,50,5,wood)
+    for x in range(20,45):
+        length=27+int(10*sin((x-20)/24*pi))+ri(0,4)
+        col=cloth[2+int(cos(x*0.63)>0)]
+        if x in [20,21,43,44]:col=cloth[4]
+        box(x,16,1,length,col)
+        if x%3:pt(x,16+length,cloth[5])
+    ring(32,32,8,8,cloth[4]);gem(32,32,cloth)
+    for i in range(b+1):box(32-b*2+i*4,43,2,3,cloth[5])
+    for x in [11,51]:
+        if b==2:mushroom(x,66,7,12,m)
+        elif b==4:crystal(x,66,5,17,-2 if x<30 else 2,m)
+        else:
+            tile_block(x-4,63,9,6,u);flame(x,62,16,m)
+    outline();done(f'lower{b}')
 # Pack with a 1px gutter for nearest filtering.
 width=1024
 atlas=Image.new('RGBA',(width,4096))

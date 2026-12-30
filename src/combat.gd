@@ -2,16 +2,30 @@ extends RefCounted
 
 # Health, speed, damage, vulnerability, resistance. One set of rules for all hits.
 const FOES = {
-	"hare":[10,83,0,"",""], "mite":[19,56,6,"slash","lightning"],
-	"slime":[32,36,9,"frost","blunt"],"wolf":[42,73,10,"pierce","frost"],
-	"beetle":[49,46,10,"blunt","slash"],"wisp":[24,48,7,"lightning","pierce"],
-	"bat":[16,78,6,"fire","blunt"],"shade":[36,61,9,"fire","slash"],
-	"imp":[35,52,9,"frost","fire"],
-	"isolation":[370,39,15,"lightning","frost"],"failure":[445,37,16,"blunt","pierce"],
-	"loss":[345,54,14,"fire","lightning"],"judgment":[400,48,17,"frost","fire"],
-	"unknown":[390,43,14,"pierce","blunt"],"fear":[1250,60,21,"slash","fire"]
+	"hare":[10,83,0,"",""], "mite":[32,74,9,"slash","lightning"],
+	"slime":[54,47,12,"frost","blunt"],"wolf":[63,86,15,"pierce","frost"],
+	"beetle":[79,56,17,"blunt","slash"],"wisp":[42,58,12,"lightning","pierce"],
+	"bat":[31,91,9,"fire","blunt"],"shade":[59,75,14,"fire","slash"],
+	"imp":[52,62,13,"frost","fire"],
+	"isolation":[720,58,24,"lightning","frost"],"failure":[865,54,28,"blunt","pierce"],
+	"loss":[680,70,22,"fire","lightning"],"judgment":[800,63,26,"frost","fire"],
+	"unknown":[755,62,24,"pierce","blunt"],"fear":[2580,82,29,"slash","fire"]
 }
 const PACKS = [["mite","wolf","slime","beetle"],["bat","shade","beetle","mite"],["slime","wisp","mite","bat"],["imp","beetle","bat","wolf"],["wisp","shade","wolf","slime"]]
+const WAVES = {
+	"isolation":["mite","shade","mite","wolf"],"failure":["beetle","mite","mite","slime"],
+	"loss":["bat","wisp","bat","bat"],"judgment":["wolf","mite","imp","mite"],
+	"unknown":["shade","bat","wisp","mite"],"fear":["shade","bat","wolf","mite","imp"]}
+const PATTERNS = {
+	"isolation":["bind","ring","rush","bind"],
+	"failure":["rush","quake","rush","fan","quake"],
+	"loss":["fan","ring","bind","fan"],
+	"judgment":["rush","quake","fan","rush","bind"],
+	"unknown":["ring","vanish","fan","bind"],
+	"fear":["rush","fan","vanish","bind","quake","ring"]}
+const FOE_XP = 2
+const ASPECT_XP = 60
+const DROP_CHANCE = 0.05
 const WEAPONS = {
 	"sword":["slash",0.34,49,1.08,90],"axe":["chop",0.48,53,1.47,124],
 	"hammer":["hammer",0.62,43,1.14,210],"spear":["thrust",0.36,77,0.42,90],
@@ -30,33 +44,41 @@ func populate(g):
 	queued = ""
 	var i = 0
 	for center in g.world.spawns:
-		var count = g.rng.randi_range(4,7) if g.below else g.rng.randi_range(3,5)
+		var count = g.rng.randi_range(5,7)+g.depth
 		var group = PACKS[g.region]
 		for j in count:
-			var p = center + Vector2.from_angle(j*2.4)*g.rng.randf_range(9,37)
-			if g.world.blocked(p,6) or p.distance_to(g.pos)<111:
+			var p = center + Vector2.from_angle(j*2.4)*(11+4.2*j)
+			if g.world.blocked(p,6) or p.distance_to(g.pos)<151:
 				p = center
-			var kind = group[g.rng.randi_range(0,3)] if j<2 else group[i%4]
-			if j>1 and kind in ["wisp","imp"]:
-				kind = "mite"
+			# Each brood has a pair of specialist guards and a lighter swarm.
+			var kind = group[(i+j)%4] if j<2 else group[i%4]
+			if j>=2 and kind not in ["bat","mite"]:
+				kind = "bat" if "bat" in group and j%2 else "mite"
 			spawn(g,kind,p)
 		if not g.below:
-			spawn(g,"hare",center+Vector2(8,0))
+			spawn(g,"hare",center)
 		i += 1
-	if g.below:
+	if g.below and g.depth==g.FLOORS:
 		g.boss = spawn(g,g.ASPECTS[g.region],g.world.arena)
 
 func spawn(g,kind,p):
 	var data = FOES[kind]
 	var boss = kind in g.ASPECTS
-	var health = data[0]*(1+g.keys.size()*(0.22 if boss else 0.17))
+	var scale = 1.0+g.aspects.size()*(0.24 if boss else 0.12)
+	if g.below and not boss:
+		scale += (g.depth-1)*0.055
+	var health = ceilf(data[0]*scale)
 	if kind=="fear":
-		health = data[0]*1.55
+		health = float(data[0])
 	var e = {"kind":kind,"pos":p,"hp":health,"max":health,"boss":boss,"active":false,
-		"dir":Vector2.DOWN,"v":Vector2.ZERO,"walk":false,"cool":0.45,"wind":0.0,
+		"dir":Vector2.DOWN,"v":Vector2.ZERO,"walk":false,"cool":g.rng.randf_range(0.26,0.65),"wind":0.0,
 		"duration":0.0,"recover":0.0,"flash":0.0,"target":p,"step":0,"freeze":0.0,
 		"burn":0.0,"stagger":0.0,"bunch":0.0,"shock":0.0,"phase":g.rng.randf()*TAU,
-		"r":15 if boss else 6,"attack":"","reach":0.0}
+		"r":15 if boss else 6,"attack":"","reach":0.0,"summoned":false}
+	if boss:
+		e.wave_in = 0.48
+		e.wave = 0
+		e.enraged = false
 	g.enemies.append(e)
 	return e
 
@@ -115,7 +137,9 @@ func tick(g,dt):
 	if g.mode!="play":
 		return
 	var awake = []
-	for e in g.enemies:
+	# Newly summoned creatures join the simulation on the next tick.
+	for i in g.enemies.size():
+		var e = g.enemies[i]
 		if e.hp<=0:
 			continue
 		if e.pos.distance_squared_to(g.pos)<345*345 or e.boss or e.burn>0:
@@ -142,7 +166,7 @@ func strike(g):
 			g.sound.play("swing")
 		"slam":
 			area(g,g.pos,85,0.86,49*power,"blunt",275,"slam")
-			g.fx.impact(point+g.look*8,35,g.GOLD)
+			g.fx.slam(point+g.look*8,g.look,g.GOLD)
 			g.fx.arc(g.pos,g.look,77,0.85,g.GOLD)
 			impact(g,4)
 		"nova":
@@ -214,7 +238,8 @@ func area(g,origin,radius,half_angle,damage,element,force,move):
 
 func break_prop(g,p,damage):
 	if p.hp<=0: return
-	p.hp -= damage*1.44
+	p.hp -= damage
+	p.shake = 0.19
 	var color = Color("e6ae62") if p.kind in ["tree","crate","barrel","house","bush","post"] else Color("c5b5b9")
 	g.fx.burst(p.pos-Vector2(0,7),color,6 if p.hp>0 else 18,64)
 	if p.hp>0:
@@ -223,18 +248,14 @@ func break_prop(g,p,damage):
 	g.sound.play("break")
 	g.shake = maxf(g.shake,1.5)
 	g.fx.impact(p.pos,p.r+5,color)
-	var large = p.kind in ["house","crypt","cave","vault","chasm","monument"]
-	var roll = g.rng.randf()
-	if large or roll<0.20:
-		loot(g,p.pos,large)
-	elif roll<0.45:
-		heal(g,8)
-	else:
+	# Only salvage from manufactured objects. Gear is carried by enemies.
+	var large = p.kind in ["house","crypt","ruin","vault","monument"]
+	if large or (p.kind in ["barrel","crate","relic","pillar","column"] and g.rng.randf()<0.14):
 		g.kit.parts += 1
 		g.fx.tag(p.pos,"+1 part",g.GOLD)
 
 func loot(g,p,rare):
-	g.drops.append({"pos":p,"item":g.kit.loot(g.rng,g.keys.size(),rare)})
+	g.drops.append({"pos":p,"item":g.kit.loot(g.rng,g.aspects.size(),rare)})
 
 func heal(g,n):
 	if g.hp<g.stats.hp:
@@ -313,30 +334,35 @@ func kill(g,e):
 		if e.kind=="fear":
 			g.finish(true)
 			return
-		g.keys.append(g.region)
-		g.kit.xp += 220
-		g.kit.parts += 6
+		g.aspects.append(g.region)
+		g.kit.xp += ASPECT_XP
+		g.kit.parts += 3
+		for minion in g.enemies:
+			if minion.get("summoned",false) and minion.hp>0:
+				minion.hp = 0
+				g.fx.burst(minion.pos,Color("c387fb"),5,40)
 		g.boss = {}
 		loot(g,e.pos,true)
 		g.shots.clear()
 		g.hp = g.stats.hp
-		g.sound.play("key")
+		g.sound.play("aspect")
 		g.sound.theme("drift")
 		g.memory = 5.5
 		g.chapter = 0
 		g.note_life = 0
 		g.save_game()
 		return
-	g.kit.xp += 15
-	if g.rng.randf()<0.105: loot(g,e.pos,false)
-	if g.rng.randf()<0.19: heal(g,7)
+	if e.get("summoned",false): return
+	g.kit.xp += FOE_XP
+	if g.rng.randf()<DROP_CHANCE: loot(g,e.pos,false)
+	if g.rng.randf()<0.095: heal(g,5)
 
 func harm(g,damage,dir):
 	if g.invulnerable>0 or g.mode!="play": return
 	var lost = maxi(1,roundi(damage*(1.0-g.stats.armor)))
 	g.hp -= lost
 	g.fx.tag(g.pos-Vector2(0,21),"−"+str(lost),g.RED)
-	g.invulnerable = 0.53
+	g.invulnerable = 0.43
 	g.shake = 3.0
 	g.pain = 0.84
 	g.drift += dir*85
@@ -382,6 +408,48 @@ func update_shots(g,dt):
 				break
 	g.shots = g.shots.filter(func(s): return s.life>0)
 
+func clear_line(g,start,end):
+	if not g.below: return true
+	var count = ceili(start.distance_to(end)/14)
+	for i in range(1,count):
+		if g.world.blocked(start.lerp(end,float(i)/count),2): return false
+	return true
+
+func wave(g,boss):
+	# Allies flank the player, away from both melee range and the edge of
+	# the screen. Search alternate angles near walls or solid scenery.
+	var final = boss.kind=="fear"
+	var living = 0
+	for mob in g.enemies:
+		if mob.get("summoned",false) and mob.hp>0:
+			if mob.pos.distance_squared_to(g.pos)>320*320:
+				mob.hp = 0
+			else:
+				living += 1
+	var cap = 10 if final else 7
+	var count = mini(cap-living,(5 if final else 3)+int(boss.enraged))
+	var group = WAVES[boss.kind]
+	var angle = boss.phase+boss.wave*2.4
+	for i in count:
+		for attempt in 8:
+			var dir = Vector2.from_angle(angle+i*TAU/count+attempt*0.42)
+			var p = g.pos+dir*(102-6*attempt)*Vector2(1.0,0.88)
+			if g.world.blocked(p,7) or not clear_line(g,g.pos,p): continue
+			var clear = true
+			for obj in g.nearby:
+				if obj.hp>0 and obj.pos.distance_squared_to(p)<pow(obj.r+6,2):
+					clear = false
+					break
+			if not clear: continue
+			var recruit = spawn(g,group[(boss.wave+i)%group.size()],p)
+			recruit.summoned = true
+			recruit.active = true
+			recruit.stagger = 0.42
+			g.fx.ring(p,16,g.RED)
+			break
+	boss.wave += 1
+	boss.wave_in = (6.0 if final else 7.0)-(1.35 if boss.enraged else 0.0)
+
 func enemy(g,e,dt,awake):
 	var delta = g.pos-e.pos
 	var dist = delta.length()
@@ -393,22 +461,24 @@ func enemy(g,e,dt,awake):
 		e.walk = dist<88 or sin(g.t*2+e.phase)>0.72
 		if e.walk: e.pos = g.walk(e.pos,e.dir*dt*(data[1] if dist<88 else 16),4)
 		return
-	if not e.active and dist<(179 if e.boss else 148):
+	# Wake together across the room, but never through an adjacent wall.
+	var alert_range = 184 if g.below else 169
+	if g.pos.distance_squared_to(g.world.start)<29*29: alert_range = 120
+	if not e.active and dist<alert_range and clear_line(g,e.pos,g.pos):
 		e.active = true
 		if e.boss:
 			g.sound.theme("dread")
 			g.chapter = 0
 	if not e.active: return
-	if e.kind=="fear" and e.hp<e.max*0.5 and not e.get("enraged",false):
-		e.enraged = true
-		g.say("Fear closes in. Dash through the red.",g.RED)
-		g.sound.play("fall")
-		g.fx.ring(e.pos,91,g.RED)
-		for i in 6:
-			var v = g.pos+Vector2.from_angle(i*TAU/6)*83
-			if not g.world.blocked(v,7):
-				spawn(g,"shade",v)
-				g.fx.ring(v,19,g.RED)
+	if e.boss:
+		e.wave_in -= dt
+		if e.hp<=e.max*0.5 and not e.enraged:
+			e.enraged = true
+			e.wave_in = 0
+			g.say(e.kind.capitalize()+" closes in. Dash through the red.",g.RED)
+			g.sound.play("fall")
+			g.fx.ring(e.pos,91,g.RED)
+		if e.wave_in<=0: wave(g,e)
 	if e.burn>0 and int(e.burn*3)!=int((e.burn-dt)*3):
 		e.hp -= 3
 		g.fx.burst(e.pos, COLORS.fire,3,32)
@@ -428,15 +498,21 @@ func enemy(g,e,dt,awake):
 		return
 	if e.recover>0: return
 	e.dir = dir
-	var speed = data[1]*(1.0+g.keys.size()*0.04)
+	var speed = data[1]*(1.0+g.aspects.size()*0.032)
+	if e.boss and e.enraged: speed *= 1.18
 	var ranged = e.kind in ["imp","wisp"]
-	var reach = 135 if ranged else (126 if e.boss else 18)
-	if e.kind=="wolf" and e.step%2==0: reach = 85
-	if e.kind=="shade" and e.step%3==0: reach = 109
-	if e.kind=="bat" and dist>38:
+	var reach = 149 if ranged else (161 if e.boss else 19)
+	if e.kind=="wolf" and e.step%2==0: reach = 94
+	if e.kind=="beetle" and e.step%2==0: reach = 111
+	if e.kind=="shade" and e.step%3==0: reach = 119
+	if e.kind=="slime" and e.step%2==0: reach = 73
+	if e.kind=="bat" and e.step%3==0: reach = 70
+	if e.kind=="bat" and dist>72:
 		dir = dir.rotated(sin(g.t*6+e.phase)*0.67)
-		speed *= 1.19
-	if dist<=reach and e.cool<=0:
+		speed *= 1.12
+	if e.kind=="mite" and dist>35:
+		dir = dir.rotated(0.41 if e.phase>PI else -0.41)
+	if dist<=reach and e.cool<=0 and clear_line(g,e.pos,g.pos):
 		telegraph(g,e)
 		return
 	var push = Vector2.ZERO
@@ -457,46 +533,54 @@ func enemy(g,e,dt,awake):
 func telegraph(g,e):
 	e.step += 1
 	e.target = g.pos
-	e.duration = 0.33
+	e.duration = 0.29
 	e.attack = "bite"
 	e.reach = 24
-	if e.kind=="wolf" and e.step%2==1:
-		e.duration = 0.45
+	if (e.kind in ["wolf","beetle"] and e.step%2==1) or (e.kind=="bat" and e.step%3==1):
+		e.duration = {"wolf":0.44,"beetle":0.65,"bat":0.38}[e.kind]
 		e.attack = "pounce"
-		e.target += e.dir*7
+		e.target += e.dir*(33 if e.kind=="beetle" else 8)
+	elif e.kind=="slime" and e.step%2==1:
+		e.duration = 0.55
+		e.attack = "ring"
+		e.reach = 25
 	elif e.kind=="shade" and e.step%3==1:
 		e.duration = 0.53
 		e.attack = "vanish"
 		e.reach = 19
 		var behind = g.pos+e.dir*12
 		if not g.world.blocked(behind,6): e.target = behind
-	elif e.kind in ["wisp","imp"]:
+	elif e.kind=="wisp":
+		e.duration = 0.67
+		e.attack = "bind"
+		e.reach = 25
+	elif e.kind=="imp":
 		e.duration = 0.56
-		e.attack = "spit"
+		e.attack = "fan" if e.step%2==1 else "spit"
 	if e.boss:
-		var patterns = {
-			"isolation":["bind","ring","call"], "failure":["quake","rush","quake"],
-			"loss":["fan","call","ring"], "judgment":["rush","quake","fan"],
-			"unknown":["ring","bind","fan","call"],"fear":["rush","fan","call","bind","quake","ring"]}
-		var list = patterns[e.kind]
+		var list = PATTERNS[e.kind]
 		e.attack = list[(e.step-1)%list.size()]
-		e.duration = 0.74 if e.kind!="fear" else 0.59
-		e.reach = 52 if e.attack=="quake" else 39
+		e.duration = (0.57 if e.kind=="fear" else 0.67)-(0.07 if e.enraged else 0.0)
+		e.reach = 65 if e.attack=="quake" else 43
+		if e.attack=="quake" and e.pos.distance_to(e.target)>65:
+			e.attack = "bind"
+			e.reach = 44
+		if e.attack=="vanish" and g.world.blocked(e.target,e.r):
+			e.attack = "bind"
 		if e.attack=="rush":
-			e.target += e.dir*20
-		if e.attack=="quake" and e.pos.distance_to(e.target)>55:
-			e.attack = "rush"
+			e.target += e.dir*26
 	e.wind = e.duration
 
 func unleash(g,e):
-	var damage = FOES[e.kind][2]*(1+0.12*g.keys.size())
+	var damage = FOES[e.kind][2]*(1+0.105*g.aspects.size())
 	var from = e.pos
 	var red = g.RED
 	e.recover = 0.18
-	e.cool = 1.5 if e.kind in ["wisp","imp"] else 0.93
+	e.cool = 1.48 if e.kind in ["wisp","imp"] else 0.85
 	if e.boss:
-		e.cool = 0.82 if e.kind!="fear" else (0.44 if e.hp<e.max/2 else 0.62)
+		e.cool = (0.59 if e.kind=="fear" else 0.73)-(0.17 if e.enraged else 0.0)
 		e.recover = 0.33
+		if e.enraged: damage *= 1.16
 		g.sound.play("axe")
 	match e.attack:
 		"bite","quake":
@@ -508,7 +592,7 @@ func unleash(g,e):
 			else: g.fx.arc(from,e.dir,19,1.0,red)
 		"vanish":
 			g.fx.burst(from,Color("9468eb"),11,48)
-			if not g.world.blocked(e.target,6):
+			if not g.world.blocked(e.target,e.r):
 				e.pos = e.target
 			g.fx.ring(e.pos,e.reach,red)
 			if g.pos.distance_to(e.pos)<e.reach: harm(g,damage,e.dir)
@@ -523,17 +607,15 @@ func unleash(g,e):
 			else: g.fx.burst(e.pos,Color("e4d3b5"),7,38)
 		"bind":
 			g.fx.ring(e.target,e.reach,red)
-			if g.pos.distance_to(e.target)<e.reach:
+			if e.kind=="wisp": g.fx.bolt(from,e.target)
+			if g.pos.distance_to(e.target)<e.reach and g.invulnerable<=0:
 				harm(g,damage,e.dir)
 				g.drift = -e.dir*165
-		"call":
-			for i in (5 if e.kind=="fear" else 3):
-				var p = from+Vector2.from_angle(i*2.4)*36
-				if not g.world.blocked(p,6):
-					spawn(g,"bat" if e.kind=="loss" else "mite",p)
-					g.fx.ring(p,16,red)
 		_:
-			var n = 14 if e.attack=="ring" else (5 if e.attack=="fan" else 1)
+			var n = 7 if e.attack=="ring" else (3 if e.attack=="fan" else 1)
+			if e.boss: n = (13 if e.attack=="ring" else 5)+(2 if e.enraged else 0)
+			var speed = (144 if e.boss else 124) if n>1 else 158
+			if e.kind=="slime": speed = 96
 			for i in n:
-				var angle = (i-(n-1)*0.5)*(TAU/n if e.attack=="ring" else 0.28)
-				shoot(g,from,e.dir.rotated(angle)*(109 if n>1 else 135),damage*0.78,"fire","orb",true)
+				var angle = (i-(n-1)*0.5)*(TAU/n if e.attack=="ring" else 0.24)
+				shoot(g,from,e.dir.rotated(angle)*speed,damage*0.86,"fire","orb",true)

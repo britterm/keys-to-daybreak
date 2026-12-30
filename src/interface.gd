@@ -1,4 +1,5 @@
 extends RefCounted
+const Aspects = preload("res://src/aspects.gd")
 const NIGHT = preload("res://assets/night.png")
 const DAY = preload("res://assets/day.png")
 const Glyph = preload("res://camp/glyphs.gd")
@@ -18,16 +19,17 @@ const MENU = Rect2(90,378,322,58)
 const PAUSE = Rect2(472,247,336,49)
 const SOUND = Rect2(1136,650,119,43)
 const CLOSE = Rect2(1024,100,53,42)
-const MAP = Rect2(1026,16,236,82)
+const PROFILE = Rect2(986,16,276,43)
+const MAP = Rect2(986,59,276,44)
+const CHART = Rect2(224,198,486,346)
 const PACK = Rect2(1092,644,166,55)
 const REST = Rect2(22,644,166,55)
-const MEMORIES = [
-	"Even here, I can hear someone calling me home.",
-	"I fell a hundred times before I learned to walk.",
-	"What I loved is still a part of me.",
-	"The voice that judged me was my own.",
-	"I can take the next step without seeing the road."
-]
+var journal = Aspects.new()
+var _map_texture:Texture2D
+var _map_seed = null
+
+func character(g):
+	journal.draw(g,self)
 
 func txt(g,s,x,y,size=17,col=WHITE,w=-1,title=false):
 	var f = g.title_font if title else g.ui_font
@@ -58,22 +60,6 @@ func button(g,r,label,primary=false):
 	if primary:
 		for side in [-1,1]: diamond(g,r.get_center()+Vector2((r.size.x/2-24)*side,0),5,INK)
 
-func key_icon(g,p,scale_factor,col,index):
-	var s = scale_factor
-	var a = p+Vector2.UP*5*s
-	if index%2==0:
-		diamond(g,a,7*s,col)
-		diamond(g,a,4*s,INK)
-	else:
-		g.draw_arc(a,5*s,0,TAU,12,col,2.6*s)
-	g.draw_line(p,p+Vector2(0,11)*s,col,s*2.7)
-	g.draw_line(p+Vector2(0,6)*s,p+Vector2(5,6)*s,col,s*2.5)
-	g.draw_line(p+Vector2(0,10)*s,p+Vector2(4,10)*s,col,s*2.2)
-	if index>=2:
-		g.draw_circle(a,1.5*s,col)
-	if index>=4:
-		g.draw_line(a-Vector2(9,0)*s,a+Vector2(9,0)*s,col,s*1.4)
-
 func menu_options(g):
 	match g.mode:
 		"dead","won": return ["Dream again","Return to title"]
@@ -87,16 +73,22 @@ func menu_rect(g,i):
 	return r
 
 func input(g,key,click):
+	if g.mode=="character":
+		journal.handle(g,key,click)
+		return
 	if g.mode=="help":
 		if key in [KEY_ESCAPE,KEY_H,KEY_ENTER,KEY_F1] or click and CLOSE.has_point(g.mouse): g.mode = g.prior
 		return
 	if g.mode=="map":
-		if key in [KEY_ESCAPE,KEY_ENTER,KEY_M] or click and CLOSE.has_point(g.mouse):
-			g.mode = "play"
+		if key in [KEY_ESCAPE,KEY_ENTER,KEY_M,KEY_V] or click and CLOSE.has_point(g.mouse):
+			g.mode = "character" if key==KEY_V else "play"
+			return
 		if click and not g.below:
-			for i in 5:
-				if row(i).has_point(g.mouse) and i not in g.keys:
-					g.guide_target = i
+			for d in g.world.doors:
+				var i = d.region
+				if i not in g.discovered or i in g.aspects: continue
+				if row(i).has_point(g.mouse) or _chart_point(g,d.pos).distance_to(g.mouse)<17:
+					g.guide_target = -1 if g.guide_target==i else i
 					g.mode = "play"
 					g.sound.play("click")
 					break
@@ -144,17 +136,17 @@ func cover(g):
 	if g.mode in ["won","dead"]:
 		txt(g,"M O R N I N G" if won else "N I G H T F A L L",92,159,18,GOLD)
 		txt(g,"Awake at last" if won else "Lost to sleep",86,231,53,WHITE,-1,true)
-		txt(g,"Sunlight on your face. A long, easy breath." if won else "The paths will shift. The keys will scatter.",92,278,20)
-		txt(g,"You feel lighter than you have in years." if won else "In another dream, you can face them again.",92,308,20)
-		txt(g,"%d keys     /     %d foes     /     %02d:%02d"%[g.keys.size(),g.kills,int(g.run_time/60),int(g.run_time)%60],92,348,17,MINT)
+		txt(g,"Sunlight on your face. A long, easy breath." if won else "The dream closes around you once more.",92,278,20)
+		txt(g,"You feel lighter than you have in years." if won else "Next time, the paths will be different.",92,308,20)
+		txt(g,"%d aspects     /     %d foes     /     %02d:%02d"%[g.aspects.size(),g.kills,int(g.run_time/60),int(g.run_time)%60],92,348,17,MINT)
 	else:
-		for x in [88,389]:
-			g.draw_line(Vector2(x,153),Vector2(x+125,153),EDGE,2)
-			diamond(g,Vector2(x if x==88 else x+125,153),5,GOLD)
-		txt(g,"Keys to",228,167,34,GOLD,146,true)
-		g.draw_string_outline(g.title_font,Vector2(84,253),"Daybreak",HORIZONTAL_ALIGNMENT_LEFT,-1,81,8,Color("09142d"))
-		txt(g,"Daybreak",84,253,81,WHITE,-1,true)
-		txt(g,"Five keys. One way out of the nightmare.",92,303,21,WHITE)
+		for x in [93,375]:
+			g.draw_line(Vector2(x,142),Vector2(x+83,142),EDGE,2)
+			diamond(g,Vector2(x if x==93 else x+83,142),5,GOLD)
+		txt(g,"Aspects",178,159,43,GOLD,195,true)
+		g.draw_string_outline(g.title_font,Vector2(84,250),"of Fear",HORIZONTAL_ALIGNMENT_LEFT,-1,92,8,Color("09142d"))
+		txt(g,"of Fear",84,250,92,WHITE,-1,true)
+		txt(g,"What follows you into the dark?",92,303,22,WHITE)
 		if g.confirm_new: txt(g,"Starting over will erase your current run.",92,349,18,g.RED)
 	var labels = menu_options(g)
 	for i in labels.size():
@@ -183,13 +175,13 @@ func help(g):
 		["Space","Dash through attacks"],["Q  /  E","Sweep a pack together, then Slam"],
 		["1  /  2  /  3","Frost Nova, Whirl, Blink"],["F","Pick up gear or use a doorway"],
 		["B","Inspect your bag or drop an item"],["C","Camp when the area is clear"],
-		["M","Map and keys"],["Esc","Pause and save"]]
+		["M","Map and discovered entrances"],["V","Character and conquered aspects"],["Esc","Pause and save"]]
 	for i in info.size():
-		txt(g,info[i][0],229,205+i*39,17,MINT)
-		txt(g,info[i][1],336,205+i*39,17)
+		txt(g,info[i][0],229,200+i*36,17,MINT)
+		txt(g,info[i][1],336,200+i*36,17)
 	var story = [
-		["The dream",["You wake alone. Seek five golden doorways.","Defeat a fear below each one and take its key.","Return through the light in the final room.","With five keys, press R outdoors to call Fear."]],
-		["Camp",["Rest once per area. Equip gear, salvage spare","items and train with XP as often as you like.","A bow and a fire staff are already in your bag."]],
+		["The dream",["Look for fireflies among the ruins. Each","dungeon hides an aspect on its third floor.","Conquer all five, then press R outdoors","to summon Fear."]],
+		["Camp",["Find gear on fallen foes. Salvage spare items,","improve your gear and train with XP at camp.","A bow and a fire staff are in your starting bag."]],
 		["Combos",["Freeze, then Whirl or Slam to shatter.","Fire and frost make steam. Follow lightning","with a piercing hit for a surge of damage."]]]
 	var y = 205
 	for entry in story:
@@ -203,48 +195,107 @@ func help(g):
 
 func row(i): return Rect2(739,196+72*i,317,61)
 
+func _known(g,index):
+	if g.below: return g.region==index
+	if index not in g.discovered: return false
+	for d in g.world.doors:
+		if d.region==index: return true
+	return false
+
+func _chart_point(g,p):
+	return CHART.position+Vector2(11,11)+p*(CHART.size-Vector2(22,22))/g.world.bounds.size
+
+func _terrain(g):
+	# Cache the chart when first opened. A larger dream may contain 6000+ tiles.
+	if _map_seed==g.land_seed and _map_texture: return _map_texture
+	_map_seed = g.land_seed
+	var w = g.world
+	var span = Vector2i(w.bounds.size/w.TILE)
+	var image = Image.create_empty(span.x,span.y,false,Image.FORMAT_RGBA8)
+	var dark = Color("192d3b") if not g.below else Color("0b1422")
+	var land = [Color("345755"),Color("795540"),Color("444466"),Color("536777"),Color("71556a")][g.region]
+	if g.below: land = Color("353448").lerp(Aspects.HUES[g.region],0.2)
+	image.fill(dark)
+	for y in span.y:
+		for x in span.x:
+			var p = (Vector2(x,y)+Vector2.ONE*0.5)*w.TILE
+			if not w.blocked(p,0):
+				var light = 0.016*sin(x*0.53+y*0.9)+0.018*cos(x*4.28-y*2.73)
+				if w.blocked(p+Vector2.UP*w.TILE,0): light += 0.1
+				elif w.blocked(p+Vector2.DOWN*w.TILE,0): light -= 0.12
+				image.set_pixel(x,y,land.lightened(light))
+			elif not g.below and w.blocked(p+Vector2.DOWN*w.TILE,0) and (x*33+y*47)%7==0:
+				image.set_pixel(x,y,dark.lightened(0.09))
+	if not g.below:
+		for obj in w.props:
+			if obj.kind!="tree": continue
+			var at = Vector2i(obj.pos/w.TILE)
+			image.set_pixelv(at,land.darkened(0.26))
+			if at.y>0:
+				image.set_pixelv(at+Vector2i.UP,land.lightened(0.085))
+	_map_texture = ImageTexture.create_from_image(image)
+	return _map_texture
+
 func map(g):
 	backdrop(g,"The dream atlas")
 	var w = g.world
-	var area = Rect2(224,198,486,346)
-	box(g,area,Color("192d3b"))
-	var factor = (area.size-Vector2(22,22))/w.bounds.size
-	var origin = area.position+Vector2(11,11)
-	var coords = func(p): return p*factor+origin
-	for y in range(0,int(w.bounds.size.y),24):
-		for x in range(0,int(w.bounds.size.x),24):
-			var pt = Vector2(x,y)
-			if not w.blocked(pt+Vector2(12,12),0):
-				g.draw_rect(Rect2(coords.call(pt),Vector2(24,24)*factor+Vector2.ONE),Color("444052") if g.below else Color("26534f"))
+	box(g,CHART,Color("192d3b"))
+	g.draw_texture_rect(_terrain(g),CHART.grow(-11),false)
 	if g.below:
 		for i in range(1,w.route.size()):
-			g.draw_line(coords.call(w.route[i-1]),coords.call(w.route[i]),Color("b8956b"),3)
-		diamond(g,coords.call(w.arena),10,GOLD)
-		diamond(g,coords.call(w.start),7,MINT)
+			g.draw_line(_chart_point(g,w.route[i-1]),_chart_point(g,w.route[i]),Color("b8956b"),3)
+		diamond(g,_chart_point(g,w.arena),10,GOLD)
+		diamond(g,_chart_point(g,w.start),11,MINT)
 	else:
+		for ruin in w.ruins:
+			var at = _chart_point(g,ruin)
+			g.draw_rect(Rect2(at-Vector2.ONE*4,Vector2.ONE*8),Color("acc2cfaa"),false,2)
 		for d in w.doors:
-			var at = coords.call(d.pos)
-			g.draw_line(coords.call(w.start),at,Color("b99c73"),2)
+			if d.region not in g.discovered: continue
+			var at = _chart_point(g,d.pos)
 			g.draw_circle(at,15,INK)
-			txt(g,str(d.region+1),at.x-12,at.y+6,17,MINT if d.cleared else GOLD,24)
-	var player = coords.call(g.pos)
-	g.draw_circle(player,9,INK)
-	g.draw_circle(player,6,g.WHITE)
+			if d.region==g.guide_target or at.distance_to(g.mouse)<17: g.draw_arc(at,16,0,TAU,24,GOLD,2)
+			Aspects.sigil(g,at,d.region)
+		if g.called and g.boss:
+			diamond(g,_chart_point(g,g.boss.pos),9,g.RED)
+	var player = _chart_point(g,g.pos)
+	g.draw_circle(player,8,INK)
+	g.draw_circle(player,5,g.WHITE)
 	for i in 5:
 		var r = row(i)
-		var col = MINT if i in g.keys else GOLD
-		box(g,r,Color("22384a") if r.has_point(g.mouse) else PANEL,col if g.guide_target==i or g.below and i==g.region else EDGE)
-		key_icon(g,r.position+Vector2(24,31),1.1,col,i)
-		txt(g,str(i+1)+"   "+w.dungeon_names[i],r.position.x+49,r.position.y+25,18)
-		txt(g,g.ASPECTS[i].capitalize()+("   ·   Cleared" if i in g.keys else "   ·   Weak to "+g.fight.FOES[g.ASPECTS[i]][3]),r.position.x+49,r.position.y+46,14,col)
-	txt(g,"White marks your position. Gold marks the gate." if g.below else "Select a dungeon to track its entrance.",225,587,18,MINT)
-	txt(g,"M   Close map",921,587,17,MUTED)
+		var seen = _known(g,i)
+		var conquered = i in g.aspects
+		var can_track = seen and not g.below and not conquered
+		var tracking = seen and (g.guide_target==i or g.below)
+		var hover = can_track and r.has_point(g.mouse)
+		box(g,r,Color("22384a") if hover else PANEL,GOLD if tracking or hover else (EDGE if conquered else Color("394759")))
+		Aspects.sigil(g,r.position+Vector2(24,31),i,2,seen or conquered)
+		var label = w.dungeon_names[i] if seen or conquered else g.ASPECTS[i].capitalize()
+		txt(g,label,r.position.x+49,r.position.y+25,18,WHITE if seen or conquered else MUTED)
+		var description = "Unexplored"
+		if conquered:
+			description = g.ASPECTS[i].capitalize()+"   ·   Conquered"
+		elif seen:
+			description = g.ASPECTS[i].capitalize()+"   ·   Weak to "+g.fight.FOES[g.ASPECTS[i]][3]
+		txt(g,description,r.position.x+49,r.position.y+46,14,MINT if conquered else (GOLD if seen else MUTED))
+	if g.below:
+		txt(g,"Floor %d of %d   /   %s"%[g.depth,g.FLOORS,w.floor_name],225,578,18,GOLD)
+		txt(g,"White marks you. Green leads back. Gold leads onward.",225,606,16,MUTED)
+	else:
+		var hint = "Search for fireflies. Hollow squares mark ruins."
+		if g.aspects.size()==5: hint = "Stand against Fear." if g.called else "Press R to summon Fear."
+		elif g.guide_target>=0: hint = "Select the marked dungeon again to stop tracking."
+		elif g.discovered: hint = "Select a discovered dungeon to track it."
+		txt(g,w.surface_names[g.region],225,578,18,GOLD)
+		txt(g,hint,225,606,16,MUTED)
+	txt(g,"V   Character      /      M   Close map",776,587,17,MUTED)
 
 func target(g):
 	var w = g.world
-	if g.called: return [g.boss.pos,"Fear"]
+	if g.called and g.boss: return [g.boss.pos,"Fear"]
 	if g.below:
-		if g.region in g.keys: return [w.arena,"Return gate"]
+		if g.depth==g.FLOORS and g.region in g.aspects: return [w.arena,"Return gate"]
+		if g.boss and g.boss.active: return [g.boss.pos,g.boss.kind.capitalize()]
 		var best = INF
 		var index = 0
 		for i in range(w.route.size()-1):
@@ -254,21 +305,27 @@ func target(g):
 				index = i+1
 				best = dist
 		if index<w.route.size()-1 and w.route[index].distance_to(g.pos)<55: index += 1
-		return [w.route[index],g.ASPECTS[g.region].capitalize()]
-	if g.keys.size()==5: return [g.pos,"R   Summon Fear"]
+		var objective = g.ASPECTS[g.region].capitalize() if g.depth==g.FLOORS else "Descent"
+		return [w.route[index],"Floor %d  ·  %s"%[g.depth,objective]]
+	if g.aspects.size()==5: return [g.pos,"R   Summon Fear"]
 	var best = INF
-	var choice = [g.pos,""]
+	var choice = [g.pos,"Explore"]
 	for d in w.doors:
-		if d.cleared: continue
-		if g.guide_target==d.region: return [d.pos,d.name]
+		if d.region in g.aspects: continue
+		if g.guide_target==d.region and d.region in g.discovered: return [d.pos,d.name]
 		if d.pos.distance_to(g.pos)<best:
 			best = d.pos.distance_to(g.pos)
-			choice = [d.pos,d.name]
+			if d.region in g.discovered:
+				choice = [d.pos,d.name]
+			else:
+				var direction = snappedf((d.pos-g.pos).angle(),PI/4)
+				choice = [g.pos+Vector2.from_angle(direction)*120,"Distant glow"]
 	return choice
 
 func click_hud(g):
 	if PACK.has_point(g.mouse): g.open_bag(false)
 	elif REST.has_point(g.mouse): g.open_bag(true)
+	elif PROFILE.has_point(g.mouse): g.mode = "character"
 	elif MAP.has_point(g.mouse): g.mode = "map"
 	else: return false
 	g.held_attack = false
@@ -287,16 +344,18 @@ func hud(g):
 	txt(g,str(g.kit.xp)+" XP",69,80,17,MINT)
 	Glyph.draw(g,"parts",Vector2(173,74),GOLD)
 	txt(g,str(g.kit.parts),194,80,17,GOLD)
-	box(g,MAP)
+	box(g,PROFILE,PANEL,GOLD if PROFILE.has_point(g.mouse) else EDGE)
+	box(g,MAP,PANEL,GOLD if MAP.has_point(g.mouse) else EDGE)
 	for i in 5:
-		key_icon(g,Vector2(1050+29*i,40),1.0,GOLD if i in g.keys else Color("607587"),i)
-	txt(g,"M   Map",1190,46,15,MINT)
+		Aspects.sigil(g,Vector2(1008+30*i,37),i,2,i in g.aspects)
+	txt(g,"V   Character",1152,43,16,MINT)
+	txt(g,"M   Map",1190,86,15,MINT)
 	var goal = target(g)
 	var dir = g.pos.direction_to(goal[0])
-	var point = Vector2(1052,76)
+	var point = Vector2(1008,81)
 	if dir.length()>0.01:
 		g.draw_colored_polygon(PackedVector2Array([point+dir*10,point-dir*8-dir.orthogonal()*7,point-dir*4,point-dir*8+dir.orthogonal()*7]),GOLD)
-	txt(g,goal[1],1074,82,16,GOLD)
+	txt(g,goal[1],1028,87,15,GOLD)
 	if g.boss and g.boss.active:
 		box(g,Rect2(412,16,456,60))
 		var info = g.fight.FOES[g.boss.kind]
@@ -305,24 +364,26 @@ func hud(g):
 		g.draw_rect(Rect2(430,55,420,8),Color("4a283c"))
 		g.draw_rect(Rect2(430,55,420*g.boss.hp/g.boss.max,8),g.RED)
 	elif g.chapter>0:
-		var name = g.world.dungeon_names[g.region] if g.below else g.world.surface_names[g.region]
-		banner(g,name,44,GOLD,24,true)
-		if g.run_time<4 and not g.below:
-			banner(g,"You wake alone. Five keys will open the way home.",92,WHITE,16)
+		var region_name = g.world.dungeon_names[g.region] if g.below else g.world.surface_names[g.region]
+		banner(g,region_name,44,GOLD,24,true)
+		if g.below:
+			banner(g,"Floor %d of %d   /   %s"%[g.depth,g.FLOORS,g.world.floor_name],92,WHITE,16)
+		elif g.run_time<4:
+			banner(g,"You wake alone. Follow the glow of the fireflies.",92,WHITE,16)
 	if g.memory>0:
 		box(g,Rect2(365,17,550,92),PANEL,GOLD,true)
 		var aspect = g.region
-		key_icon(g,Vector2(407,62+sin(g.t*4)*4),1.85,GOLD,aspect)
-		txt(g,"Key of "+g.ASPECTS[aspect].capitalize(),452,54,24,GOLD,-1,true)
-		txt(g,"+220 XP",816,53,17,MINT)
-		txt(g,MEMORIES[aspect],452,85,16)
+		Aspects.sigil(g,Vector2(407,62+sin(g.t*4)*4),aspect,4)
+		txt(g,g.ASPECTS[aspect].capitalize()+" conquered",452,54,21,GOLD,-1,true)
+		txt(g,"+%d XP"%g.fight.ASPECT_XP,816,53,17,MINT)
+		txt(g,Aspects.MEMORIES[aspect],452,85,16)
 	if g.note_life>0: banner(g,g.notice,137 if g.chapter>0 or g.memory>0 else 110,g.note_color,17)
 	if g.combo_time>0 and g.combo>=3: banner(g,"%d  in a row"%g.combo,173,GOLD,16)
 	if g.hint!="": banner(g,"F     "+g.hint,574,GOLD,18)
-	elif g.below and g.region in g.keys: banner(g,"Follow the compass to the golden gate.",574,WHITE,16)
+	elif g.below and g.depth==g.FLOORS and g.region in g.aspects: banner(g,"Follow the compass to the golden gate.",574,WHITE,16)
 	elif g.run_time<18 and not g.below:
 		banner(g,"WASD   Run      /      Hold click   Attack      /      F   Interact      /      H   Guide",574,WHITE,16)
-	elif g.keys.size()==5 and not g.below and not g.called: banner(g,"R    Summon Fear",574,GOLD,18)
+	elif g.aspects.size()==5 and not g.below and not g.called: banner(g,"R    Summon Fear",574,GOLD,18)
 	for r in [REST,PACK]:
 		box(g,r,PANEL,GOLD if r.has_point(g.mouse) else EDGE)
 		Glyph.draw(g,"flame" if r==REST else "bag",r.position+Vector2(27,28),GOLD)

@@ -3,13 +3,14 @@ extends RefCounted
 const UP = Vector2.UP
 var sparks = []
 var strokes = []
-var scars = []
+var fractures = preload("res://src/fracture.gd").new()
 var tags = []
 var offset = Vector2.ZERO
 var rng = RandomNumberGenerator.new()
 
 func clear():
-	for pool in [sparks,strokes,scars,tags]: pool.clear()
+	fractures.clear()
+	for pool in [sparks,strokes,tags]: pool.clear()
 
 func tag(at,text,color):
 	var pos = at + Vector2(rng.randf_range(-3,3),-10)
@@ -61,25 +62,22 @@ func elemental(p,element,col):
 			"lightning":
 				if i%2==0: bolt(p,p+ray*28)
 
+func slam(p,dir,col):
+	fractures.strike(p,dir,col)
+	burst(p,Color("fff4ad"),18,106)
+
 func impact(p,r,col):
 	ring(p,r,col)
-	burst(p,col,13,98)
-	burst(p,Color("998174"),12,91)
-	var paths = []
-	for j in 7:
-		var dir = Vector2.from_angle(TAU*j/7+rng.randf_range(-0.2,0.2))*Vector2(1,0.78)
-		var end = p+dir*r*rng.randf_range(0.6,1.18)
-		var mid = p.lerp(end,0.48)+dir.orthogonal()*rng.randf_range(-4,4)
-		var tip = mid.lerp(end,0.55)+dir.orthogonal()*3
-		paths.append(PackedVector2Array([p.round(),mid.round(),tip.round(),end.round()]))
-	scars.append({"paths":paths,"ttl":5.0,"color":col})
+	burst(p,col,10,84)
+	burst(p,Color("998174"),6,78)
 
 func update(dt):
+	fractures.update(dt)
 	for particle in sparks:
 		particle.p += particle.vel*dt
 		particle.vel.y += dt*183
 	for item in tags: item.pos.y -= dt*24
-	for pool in [sparks,strokes,scars,tags]:
+	for pool in [sparks,strokes,tags]:
 		for i in range(pool.size()-1,-1,-1):
 			pool[i].ttl -= dt
 			if pool[i].ttl<=0: pool.remove_at(i)
@@ -90,14 +88,13 @@ func draw_world(g):
 	var view = Rect2(-offset,g.HALF*2)
 	g.world.focus = g.pos
 	g.world.ground(g,view,g.t)
-	for scar in scars:
-		var strength = minf(1,scar.ttl)
-		for path in scar.paths:
-			g.draw_polyline(path,Color("1a1224",strength*0.85),1.7)
-			if scar.ttl>4.6: g.draw_polyline(path,Color(scar.color,(scar.ttl-4.6)*2),0.9)
+	fractures.ground(g,view)
 	if g.below:
 		portal(g,g.world.start,g.MINT)
-		if g.region in g.keys: portal(g,g.world.arena,g.GOLD)
+		if g.region in g.aspects:
+			portal(g,g.world.arena,g.GOLD)
+		elif g.depth<g.FLOORS:
+			descent(g,g.world.arena)
 	if g.camp!=null: fire(g,g.camp)
 	var actors = [[g.pos.y,0,null]]
 	for obj in g.world.props:
@@ -134,6 +131,7 @@ func draw_world(g):
 			g.draw_circle(p,7,Color(c,0.22))
 			g.draw_circle(p,4,c)
 			g.draw_circle(p,2,g.WHITE)
+	fractures.air(g)
 	for s in strokes: paint(g,s)
 	for s in sparks:
 		g.draw_rect(Rect2(s.p.round(),Vector2.ONE*s.size),Color(s.color,minf(s.ttl*7,1)))
@@ -163,6 +161,24 @@ func portal(g,p,color):
 		for j in 3:
 			var v = Vector2.from_angle(j*2.1+g.t+i*2)*radius
 			g.draw_rect(Rect2(p+v+UP*fposmod(g.t*22+i*6+j*8,24),Vector2(2,3)),color)
+
+func descent(g,p):
+	var col = [Color("ffbf75"),Color("f6e8b2"),Color("78f7c9"),Color("ff8440"),Color("c194ff")][g.region]
+	for i in range(7):
+		var r = 30-i*2.35
+		var path = PackedVector2Array()
+		for j in 13:
+			path.append((p+Vector2.from_angle(TAU*j/12)*Vector2(1,0.53)*r).round())
+		g.draw_colored_polygon(path.slice(0,12),Color("100f20"))
+		g.draw_polyline(path,Color(col,0.2+0.65*pow(0.5+0.5*sin(g.t*4-i),2)),2 if i==0 else 1)
+	for i in 10:
+		var v = Vector2.from_angle(TAU*i/10+g.t*0.5)*Vector2(1,0.53)*25
+		g.draw_rect(Rect2((p+v+UP*fposmod(i*8-g.t*17,34)).round(),Vector2(2,2)),col)
+	for i in 2:
+		var v = p+UP*(26+sin(g.t*3.0)*3+i*7)
+		var chevron = PackedVector2Array([v+Vector2(-7,-5),v,v+Vector2(7,-5)])
+		g.draw_polyline(chevron,g.INK,5)
+		g.draw_polyline(chevron,col,2)
 
 func tell(g,e):
 	var p = e.target if e.attack in ["bind","vanish"] else e.pos

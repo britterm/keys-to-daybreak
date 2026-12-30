@@ -1,6 +1,6 @@
-# Keys to Daybreak
+# Aspects of Fear
 
-A top-down, real-time Godot roguelike. A lone traveler wakes in a dream emptied of people. Each door below the hills gives a fear a body. Take five keys, call Fear into daylight, and wake.
+A top-down, real-time Godot roguelike. A lone traveler wakes in a dream emptied of people. Each door below the hills gives a fear a body. Conquer five aspects, call Fear into daylight, and wake.
 
 ## World and level design
 - [x] Build five richly dressed outdoor regions with paths, grass, animated foliage, weather, wandering lights and multiple recognizable dungeon entrances including a ruined house and cave.
@@ -21,10 +21,19 @@ A top-down, real-time Godot roguelike. A lone traveler wakes in a dream emptied 
 - [x] Generate a run, populate the world, navigate and interact. Support a clear-area camp with tent, fire, rest, equipment and skills, and suspend/resume.
 - [x] Make melee arcs, reach, projectile volleys, gun recoil, spells and elemental sword attacks feel distinct. Implement slash, blunt, pierce, fire, frost and lightning with vulnerabilities, resistances and status combinations.
 - [x] Build crowd control and combos including Sweep into Slam, with fast movement and invulnerable dash. Add hit stop, shake, cracks, debris, light, sparks, trails and readable damage feedback.
-- [x] Implement flocking enemies, fleeing animals, telegraphed attacks, five aspect encounters and keys. Surface return changes biome. Summon Fear anywhere outdoors and defeat it to awaken. Include loss, restart and a joyful ending.
+- [x] Implement flocking enemies, fleeing animals, telegraphed attacks, five aspect encounters and a character journal. Surface return changes biome. Summon Fear anywhere outdoors and defeat it to awaken. Include loss, restart and a joyful ending.
 
 ## Presentation and delivery
 - [x] Create illustrated title and ending, readable HUD, objective and path guidance, pause, sound controls and onboarding.
 - [x] Compose an original soundtrack and add sound effects.
 - [x] Integrate and test complete runs, crafting, restart, saving, controls and exports. Document how to play, build and extend.
 - [x] Publish source in a new public GitHub repository, provide playable web and desktop builds, and verify public access.
+
+## 1.1 · Aspects of Fear
+- [x] Show conquered aspects throughout the game. Add a character screen with equipment, stats and five illustrated aspect records.
+- [x] Space out entrances, scatter ruins without dungeons, give each threshold a different visual identity and keep exploration meaningful.
+- [x] Build three connected, distinct floors per dungeon, backtracking, persistent floor states, a final guardian and a return through the old world into a shimmering new one.
+- [x] Cut loot and XP, separate salvage from enemy treasure, bias drops toward common items, and make higher ranks a deliberate investment.
+- [x] Give structures and trees substantial durability, impact feedback and visible damage. Redraw Slam with branching ground fractures, uplifted rock and debris.
+- [x] Increase pack pressure, enemy durability and ability variety. Tune damage, reinforcements and bosses against a stationary player and a mobile one.
+- [x] Verify progression, pacing, visuals, old saves and exports, then update the public game and desktop builds.

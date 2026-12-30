@@ -73,15 +73,15 @@ const LABELS := {"hp":"Health", "armor":"Armor", "power":"Power", "crit":"Critic
 const PATHS := [["dash","blink","fleet"], ["vigor","nova","guard"], ["might","whirl","tempo"]]
 # Costs per rank, prerequisite, effect, tactical note, hotkey.
 const SKILLS := {
-	"dash": ["Dash", [100,125,150,175,200], "", "Shorten the delay between dashes by 5% per rank.", "Dash through a swarm as its attacks land, then turn to Sweep.", "Space"],
-	"blink": ["Blink", [175], "dash", "Teleport forward and shock nearby enemies with lightning.", "Pierce a shocked foe with a spear or arrow to trigger Surge.", "3"],
-	"fleet": ["Fleetfoot", [125,175,225], "dash", "Increase your running speed by 5% per rank.", "Circle the pack to draw scattered enemies together.", ""],
-	"vigor": ["Vigor", [80,130,180,230], "", "Increase your maximum health by 12 per rank.", "A larger reserve lets you stay close enough to land a Slam.", ""],
-	"nova": ["Frost Nova", [150], "vigor", "Freeze enemies in a circle around you.", "Freeze a swarm in place, then use Whirl to shatter it.", "1"],
-	"guard": ["Iron Skin", [120,170,220], "vigor", "Block an extra 4% of incoming damage per rank, up to 65% total armor.", "Combine this with plate armor when foes are hard to dodge.", ""],
-	"might": ["Might", [100,150,200,250], "", "Increase attack power by 8% per rank.", "Use Q to Sweep enemies together and E to Slam the group for extra damage.", ""],
-	"whirl": ["Whirl", [175], "might", "Spin your weapon through nearby foes three times.", "Pair with Frost Nova to shatter frozen enemies.", "2"],
-	"tempo": ["Tempo", [125,175,225], "might", "Attack 6% faster per rank.", "Faster attacks leave less time for enemies to close in.", ""]
+	"dash": ["Dash", [100,180,290,425,575], "", "Shorten the delay between dashes by 5% per rank.", "Dash through a swarm as its attacks land, then turn to Sweep.", "Space"],
+	"blink": ["Blink", [225], "dash", "Teleport forward and shock nearby enemies with lightning.", "Pierce a shocked foe with a spear or arrow to trigger Surge.", "3"],
+	"fleet": ["Fleetfoot", [145,260,390], "dash", "Increase your running speed by 5% per rank.", "Circle the pack to draw scattered enemies together.", ""],
+	"vigor": ["Vigor", [100,185,315,460], "", "Increase your maximum health by 12 per rank.", "A larger reserve lets you stay close enough to land a Slam.", ""],
+	"nova": ["Frost Nova", [210], "vigor", "Freeze enemies in a circle around you.", "Freeze a swarm in place, then use Whirl to shatter it.", "1"],
+	"guard": ["Iron Skin", [155,275,415], "vigor", "Block an extra 4% of incoming damage per rank, up to 65% total armor.", "Combine this with plate armor when foes are hard to dodge.", ""],
+	"might": ["Might", [110,210,345,490], "", "Increase attack power by 8% per rank.", "Use Q to Sweep enemies together and E to Slam the group for extra damage.", ""],
+	"whirl": ["Whirl", [225], "might", "Spin your weapon through nearby foes three times.", "Pair with Frost Nova to shatter frozen enemies.", "2"],
+	"tempo": ["Tempo", [145,260,390], "might", "Attack 6% faster per rank.", "Faster attacks leave less time for enemies to close in.", ""]
 }
 
 
@@ -141,14 +141,18 @@ static func ring(index:int, tier:int) -> Dictionary:
 
 
 static func loot(rng:RandomNumberGenerator, depth:int, rare:bool) -> Dictionary:
-	var roll:float = rng.randf() + clampi(depth, 0, 5) * 0.055
-	var tier := 0
-	if roll > 0.56:
-		tier = 1
-	if roll > 0.87 or rare:
-		tier = 2
-	if roll > 1.12 or (rare and rng.randf() < 0.40):
+	# Keep ordinary finds mostly common even after four conquered aspects.
+	var roll = rng.randf()
+	var progress = clampi(depth, 0, 5)
+	var tier = 0
+	if rare:
+		tier = 3 if roll < 0.13 + progress*0.025 else 2
+	elif roll < 0.003 + progress*0.001:
 		tier = 3
+	elif roll < 0.034 + progress*0.005:
+		tier = 2
+	elif roll < 0.19 + progress*0.014:
+		tier = 1
 	var category = rng.randf()
 	if category < 0.46:
 		return weapon(WEAPONS[rng.randi_range(0, 8)], tier, ELEMENTS[rng.randi_range(0, 2)])

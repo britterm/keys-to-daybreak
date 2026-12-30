@@ -1,21 +1,21 @@
-# Keys to Daybreak
+# Aspects of Fear
 
 [**Play in a desktop browser**](https://britterm.github.io/keys-to-daybreak/) · [Download for macOS, Windows or Linux](https://github.com/britterm/keys-to-daybreak/releases/latest)
 
-You wake in a forest where the last house stands empty. Five doorways lead to different corners of the same nightmare. Break through the swarms, take a key from each of your fears, and call the last one into the light.
+You wake in a forest where all the houses stand empty. Under the hills, five aspects of fear have taken shape. Conquer Isolation, Failure, Loss, Judgment and the Unknown. Then call Fear into the daylight and find out what happens when you wake.
 
-![A traveler in Sunveil Wood near the abandoned house](docs/sunveil.png)
+![A traveler at the crossroads in Sunveil Wood](docs/sunveil.png)
 
 ## Your first run
 
-1. Head east from the clearing to the abandoned house. Stand by the golden marker and press **F**. You can also open the map with **M** and select another entrance to follow.
-2. Aim at the pack and hold the left mouse button. Press **Q** to gather the enemies, then **E** to crush them. A red area marks an incoming attack. Dash through it with **Space**.
-3. Smash scenery for parts, healing and equipment. Doors still work if you bring down the building. Pick up an item with **F**. Your bag has 15 spaces.
-4. Press **C** in a safe clearing. The first camp in an area restores health. Double-click the bow or fire staff in your bag to try it. Salvage spare items, improve favorite gear up to three times, or switch to Skills and spend XP. The first Dash rank costs 100 XP.
-5. Defeat the guardian in the last room. Its key is yours automatically. Collect your loot, then press **F** at the golden gate. You will emerge in another land.
-6. After your fifth key, find a good place to fight on the surface and press **R**. Fear gets faster at half health.
+1. Follow the fireflies and the compass toward a distant glow. Most ruins are empty. A surface has at most two active entrances, which appear on the map as you discover them. Press **F** to enter.
+2. Aim and hold the left mouse button. Press **Q** to sweep a pack together, then **E** to slam the group. When a red attack marker appears, dash with **Space**.
+3. Pick up gear from fallen enemies with **F**. Your bag has 15 spaces. Break containers and structures for a chance at salvage. Even a ruined doorway still lets you pass.
+4. Make camp with **C** when the area is safe. The first camp on each floor restores health. Double-click the bow or fire staff in your bag to try it. Salvage spares, improve gear up to three times, or switch to Skills to spend XP.
+5. Descend at the far end of each floor. You can also go back the way you came. The guardian waits on the third floor and calls reinforcements. Defeat it to conquer an aspect and earn a rare item or relic. Collect the item before taking the golden gate.
+6. Watch the land change around you. Check your progress on the character screen with **V**. After conquering five aspects, press **R** to summon Fear anywhere on the surface.
 
-![Facing Judgment in the Cinder Vault](docs/vault.png)
+![The character screen after conquering three aspects](docs/aspects.png)
 
 ## Controls
 
@@ -31,15 +31,25 @@ You wake in a forest where the last house stands empty. Five doorways lead to di
 | B | Inspect gear or drop an item |
 | C | Camp, change gear, salvage and train |
 | Tab in camp | Switch between equipment and skills |
-| M | Map, weaknesses, keys and guidance |
+| V | Character, stats, equipment and conquered aspects. Choose a portrait with 1–5 |
+| M | Map, floor plan and tracking for discovered entrances |
 | H | Field guide |
-| R | Summon Fear outdoors with five keys |
+| R | Summon Fear outdoors with five conquered aspects |
 | Esc or P | Pause, sound settings and return to title |
 | F11 | Toggle fullscreen where supported |
 
-The game autosaves locally every 12 seconds, when you pause, at camp and between areas. Choose **Continue** on the title screen to resume. The browser and each desktop installation keep separate saves. Browser storage must be enabled. Death ends the run, including its gear, keys and skills.
+The game autosaves locally every 12 seconds, when you pause, at camp and between areas. Choose **Continue** on the title screen to resume. The browser and each desktop installation keep separate saves. Browser storage must be enabled. Death ends the run, including its gear, aspects and skills.
+
+**Upgrading from 1.0** — Continue brings your gear, skills, XP and defeated guardians into a safe surface clearing. The new maps replace the old layout. Choose New dream for the new progression curve from the start.
+
+![The original clearing shimmers into another landscape](docs/ripple.png)
 
 ## Combat and equipment
+
+Ordinary foes award 2 XP each and have a 5% chance to drop gear, usually common. Guardians grant 60 XP and three parts. Summoned enemies grant no XP or loot. Dash I costs 100 XP. Later ranks get more expensive, so plan your build as you explore.
+
+![Judgment in the Cinder Vault](docs/vault.png)
+
 
 Slash, blunt, pierce, fire, frost and lightning interact with each creature's defenses. Gold damage numbers show powerful hits, muted numbers indicate resistance and mint text marks a combo.
 
@@ -63,7 +73,9 @@ godot --headless --import
 godot --headless --script res://camp/test_camp.gd
 godot --headless --script res://world/check_layouts.gd
 godot --headless --script res://tests/run.gd
+godot --headless --script res://tests/balance.gd
 godot --headless --script res://tests/traversal.gd
+godot --headless --script res://tests/traversal.gd -- --match
 mkdir -p build/web build/desktop
 touch build/.gdignore
 godot --headless --export-release Web
