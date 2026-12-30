@@ -70,6 +70,25 @@ func run():
 	g.fight.begin(g,"dash")
 	advance(0.18)
 	check(g.pos.distance_to(before)>50 and g.invulnerable>0,"Dash moves and protects")
+	# Strike into a pool, then hit the bank from the dry side.
+	g.look = Vector2.LEFT
+	var shore = preload("res://tests/bank.gd").shoreline(g.world)
+	if shore==Vector2.INF:
+		push_error("Missing test bank")
+		quit(1)
+		return
+	g.pos = shore+Vector2.RIGHT*10
+	g.fx.clear()
+	g.fx.slam(g)
+	check(g.fx.fractures.marks.is_empty() and g.fx.strokes.front().kind=="splash","Splash on water")
+	g.pos += Vector2.RIGHT*50
+	g.fx.slam(g)
+	check(g.fx.fractures.marks.size()==1,"Dry ground should crack")
+	for mark in g.fx.fractures.marks:
+		for edge in mark.path:
+			check(not g.world.blocked(edge[1],0),"Fracture extended into water")
+	g.fx.clear()
+	g.pos = here
 	var entrance = g.world.doors[0]
 	var destination = entrance.region
 	var prop

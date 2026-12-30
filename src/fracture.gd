@@ -13,7 +13,7 @@ func clear():
 	debris.clear()
 	dust.clear()
 
-func tear(path, start, angle, length, width, order, delay):
+func tear(world,path,start,angle,length,width,order,delay):
 	var p = start
 	var advance = 0.0
 	var heading = angle
@@ -24,25 +24,30 @@ func tear(path, start, angle, length, width, order, delay):
 		side *= -1.0
 		var q = p+Vector2.from_angle(heading)*step*PITCH
 		var weight = maxf(0.6,width*(1-advance/length))
+		if world.blocked(q.round(),weight*0.55+1) or world.blocked(p.lerp(q,0.5),weight*0.55+1):
+			break
 		path.append([p.round(),q.round(),weight,delay+advance*0.002])
 		if order>0 and advance>0 and rng.randf()<0.29:
 			var branch = heading+signf(side)*rng.randf_range(0.73,1.3)
-			tear(path,p,branch,length*rng.randf_range(0.22,0.5),weight*0.58,order-1,delay+advance*0.002)
+			tear(world,path,p,branch,length*rng.randf_range(0.22,0.5),weight*0.58,order-1,delay+advance*0.002)
 		p = q
 		advance += step
 
-func strike(p,forward,color):
+func strike(world,p,forward,color):
 	var path = []
 	var plates = []
 	# Bias the longest fractures along the striking direction.
 	for i in 10:
 		var angle = forward.angle()+TAU*i/10+rng.randf_range(-0.21,0.21)
 		var length = rng.randf_range(31,53)+12*cos(angle-forward.angle())
-		tear(path,p,angle,length,rng.randf_range(2.8,5.6),2,0.0)
+		tear(world,path,p,angle,length,rng.randf_range(2.8,5.6),2,0.0)
+	var size = 1.0
+	while size>0.32 and world.blocked(p,size*17):
+		size -= 0.08
 	for i in 13:
 		var angle = TAU*i/13
-		var a = Vector2.from_angle(angle)*PITCH
-		var b = Vector2.from_angle(angle+TAU/13)*PITCH
+		var a = Vector2.from_angle(angle)*PITCH*size
+		var b = Vector2.from_angle(angle+TAU/13)*PITCH*size
 		var r = rng.randf_range(8,15)
 		plates.append([p+a*5,p+a*r,p+b*(r+2),p+b*4,rng.randf()])
 	marks.append({"pos":p,"path":path,"plates":plates,"t":0.0,"col":color})
@@ -97,7 +102,12 @@ func ground(g,view):
 		for tile in m.plates:
 			var lift = Vector2.UP*(1+tile[4]*4)*minf(1,fade)
 			var rock = tint.darkened(tile[4]*0.3).lerp(m.col,glow*0.72)
-			var top = PackedVector2Array([tile[0],tile[1]+lift,tile[2]+lift,tile[3]])
+			# Raise the whole slab. Lifting only the far corners can fold a small
+			# wedge over itself when the crack points toward the camera.
+			var top = PackedVector2Array([tile[0]+lift,tile[1]+lift,tile[2]+lift,tile[3]+lift])
+			for j in ceili(-lift.y):
+				var base = Vector2.UP*j
+				g.draw_line(tile[1]+base,tile[2]+base,Color(rock.darkened(0.55),fade),1.2)
 			g.draw_colored_polygon(top,Color(rock,fade))
 			g.draw_polyline(top,Color(SHADE,fade),1.0)
 			g.draw_line(top[1],top[2],Color(rock.lightened(0.48),fade),1.0)
@@ -112,7 +122,7 @@ func ground(g,view):
 				g.draw_polyline(curve,Color(m.col,1-k),2.6-1.8*k)
 			g.draw_circle(m.pos,11*(1-k),Color("fff4c5",1-k))
 	for piece in debris:
-		if piece.z>0:
+		if piece.z>0 and not g.world.blocked(piece.p,1):
 			g.draw_rect(Rect2(piece.p.round(),Vector2(piece.r*1.7,2)),Color(SHADE,0.46))
 
 func air(g):
@@ -125,6 +135,7 @@ func air(g):
 		g.draw_circle(p,r,Color(c,0.41*(1-k)))
 		g.draw_circle(p+Vector2(-2,-2),r*0.67,Color(c.lightened(0.38),0.42*(1-k)))
 	for piece in debris:
+		if piece.z<=0 and g.world.blocked(piece.p,1): continue
 		var alpha = clampf((1.3-piece.t)*2,0,1)
 		var p = (piece.p+Vector2.UP*piece.z).round()
 		var a = Vector2.from_angle(piece.spin*minf(piece.t,0.6))*piece.r

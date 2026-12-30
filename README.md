@@ -58,6 +58,8 @@ Slash, blunt, pierce, fire, frost and lightning interact with each creature's de
 - **Steam** erupts when fire meets frost in either order. Pair a fire staff with Frost Nova.
 - **Surge** triggers when a piercing attack hits a shocked target. Blink into a group, then fire a crossbow through it.
 
+Slam sends cracks across the floor and raises pieces of [broken ground](docs/slam.png). At a pond it kicks up [a splash](docs/splash.png).
+
 Choose from swords, axes, hammers, spears, bows, crossbows, flintlocks, staffs and elemental blades. Mix Scout, Iron and Mystic armor across six slots and wear two rings. Upgrade and replace gear at camp. Items left behind are lost when the dream changes.
 
 ![Camp equipment and the starter kit](docs/camp.png)

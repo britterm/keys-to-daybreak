@@ -37,7 +37,9 @@ func run():
 	await snap("map")
 	game.mode = "play"
 	game.kit.ranks = {"nova":1,"whirl":1,"blink":1}
-	game.pos = game.world.start+Vector2(57,0)
+	game.camp = null
+	game.fx.clear()
+	game.pos = game.world.start+Vector2(0,8)
 	game.cam = game.pos
 	game.aim = Vector2.RIGHT
 	game.refresh()
@@ -46,6 +48,17 @@ func run():
 	await snap("strike")
 	for i in 26: game.tick(0.016)
 	await snap("cracks")
+	var shore = preload("res://tests/bank.gd").shoreline(game.world)
+	if shore!=Vector2.INF:
+		shore += Vector2.RIGHT*10
+		game.fx.clear()
+		game.pos = shore
+		game.look = Vector2.LEFT
+		game.cam = shore
+		game.fx.slam(game)
+		game.fx.update(0.15)
+		await snap("splash")
+		game.fx.clear()
 	game.pos = game.world.doors[0].pos
 	game.cam = game.camera_target()
 	game.refresh()

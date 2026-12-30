@@ -62,8 +62,26 @@ func elemental(p,element,col):
 			"lightning":
 				if i%2==0: bolt(p,p+ray*28)
 
-func slam(p,dir,col):
-	fractures.strike(p,dir,col)
+func slam(g):
+	# Stop the strike at the first shore or wall along the swing.
+	var p = g.pos
+	for i in range(1,15):
+		var next = g.pos+g.look*(41.0*i/14)
+		if g.world.blocked(next,0):
+			if not g.below:
+				var at = next
+				for j in range(1,10):
+					var q = next+g.look*minf(j*3,41.0-next.distance_to(g.pos))
+					if not g.world.blocked(q,0): break
+					at = q
+				var water = g.world.WATER[g.region]
+				stroke("splash",at,g.look,46,water,0.68)
+				burst(at,water,22,95)
+				burst(at,Color("ddfffe"),8,66)
+				return
+			break
+		if not g.world.blocked(next,6): p = next
+	fractures.strike(g.world,p,g.look,g.GOLD)
 	burst(p,Color("fff4ad"),18,106)
 
 func impact(p,r,col):
@@ -237,6 +255,25 @@ func paint(g,s):
 		"line":
 			g.draw_line(p,p+s.dir,color,4*(1.0-k))
 			g.draw_line(p,p+s.dir,Color(g.WHITE,1-k),1.3)
+		"splash":
+			for j in 3:
+				var f = k-j*0.12
+				if f<=0: continue
+				var radius = s.r*(1-pow(1-f,2))*(1-j*0.18)
+				for i in 48:
+					var a = i*TAU/48
+					var at = p+Vector2(cos(a),sin(a)*0.52)*radius
+					if not g.world.blocked(at,0): continue
+					var tip = at+Vector2(-sin(a),cos(a)*0.52)*radius*0.14
+					g.draw_line(at,tip,Color(s.color.lightened(0.4),1-k),1.75)
+			for j in 17:
+				var f = minf(k*1.6,1.0)
+				var d = Vector2.from_angle(j*2.4)
+				var at = p+d*Vector2(30,15)*f
+				var jet = at+UP*(12+j%4*7)*4*f*(1-f)
+				var foam = Color(s.color.lightened(0.6),1-f)
+				g.draw_line(jet,jet.lerp(at,0.48),Color(s.color,1-f),3)
+				g.draw_rect(Rect2(jet.round(),Vector2(2,3)),foam)
 		"ring":
 			var r = s.r*(1.0-pow(1-k,3))
 			g.draw_arc(p,r,0,TAU,48,color,2.6*(1-k))

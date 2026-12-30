@@ -166,7 +166,7 @@ func strike(g):
 			g.sound.play("swing")
 		"slam":
 			area(g,g.pos,85,0.86,49*power,"blunt",275,"slam")
-			g.fx.slam(point+g.look*8,g.look,g.GOLD)
+			g.fx.slam(g)
 			g.fx.arc(g.pos,g.look,77,0.85,g.GOLD)
 			impact(g,4)
 		"nova":

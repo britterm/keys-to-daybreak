@@ -37,3 +37,7 @@ A top-down, real-time Godot roguelike. A lone traveler wakes in a dream emptied 
 - [x] Give structures and trees substantial durability, impact feedback and visible damage. Redraw Slam with branching ground fractures, uplifted rock and debris.
 - [x] Increase pack pressure, enemy durability and ability variety. Tune damage, reinforcements and bosses against a stationary player and a mobile one.
 - [x] Verify progression, pacing, visuals, old saves and exports, then update the public game and desktop builds.
+
+## 1.1.1 · Shorelines
+- [x] Keep floor fractures on solid ground, add a spray and ripple effect to water, and move entire stone slabs when they lift.
+- [x] Test impacts on both sides of a shoreline.
