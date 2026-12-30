@@ -1,0 +1,8 @@
+.godot/
+.DS_Store
+build/
+.audio/
+*.log
+export_credentials.cfg
+
+output/

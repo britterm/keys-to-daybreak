@@ -1,0 +1,669 @@
+extends RefCounted
+## Seeded overworld and underground maps. Geometry is generated once. All
+## scenery shares one sheet so Godot can batch draws even as foliage moves.
+
+const SHEET = preload("res://world/land.png")
+const ART = preload("res://world/atlas.gd").SPRITES
+const TILE = 24
+const DIRS = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
+const FACADES = ["house", "crypt", "cave", "vault", "chasm"]
+const FLECK = [Color("ffe784"), Color("ffb645"), Color("8cfec8"), Color("ffeee6"), Color("ffacc1")]
+const DUST = [Color("ffcb84"), Color("ded698"), Color("69ffd5"), Color("ff9939"), Color("95ceff")]
+const WATER = [Color("93ead7"), Color("96d4cc"), Color("74b2c1"), Color("e0ffff"), Color("fbe5f4")]
+const OBJECTS = { # radius, hit points
+	"tree":[11,42], "rock":[12,38], "bush":[9,12], "crate":[9,18], "barrel":[8,16],
+	"pot":[7,10], "relic":[11,24], "pillar":[11,42], "column":[10,30],
+	"monument":[17,49],
+	"post":[5,16], "sign":[5,16], "house":[31,96], "crypt":[31,88], "cave":[31,88],
+	"vault":[31,96], "chasm":[31,88]
+}
+# Chamber centers are laid out in tiles. Every seed changes the runs between
+# rooms, side chambers, furnishings and orientation but preserves sightlines.
+const PLANS = [
+	[[9,27],[19,27],[28,27],[28,16],[38,16],[51,16],[51,28],[65,28],[77,28],[88,28]],
+	[[10,12],[21,12],[33,12],[33,23],[33,34],[44,34],[54,34],[54,22],[54,11],[68,11],[81,11]],
+	[[9,30],[19,22],[31,22],[39,13],[51,13],[61,22],[54,34],[66,41],[77,34],[87,25]],
+	[[9,33],[19,30],[28,22],[29,10],[40,10],[53,14],[53,25],[43,34],[58,40],[72,36],[86,36]],
+	[[9,13],[20,20],[22,33],[36,38],[47,30],[43,17],[55,10],[67,13],[70,26],[79,36],[93,36]]
+]
+
+var surface_names = ["Sunveil Wood","Amber Hollow","Violet Fen","Frostpine Vale","Petalreach"]
+var dungeon_names = ["Dustwood Cellars","Bellstone Catacombs","Glowcap Grotto","Cinder Vault","Prism Chasm"]
+var start: Vector2
+var arena: Vector2
+var bounds: Rect2
+var doors: Array = []
+var props: Array = []
+var spawns: Array = []
+var route: Array = []
+var focus = Vector2.INF
+var _region: int
+var _below: bool
+var _rng = RandomNumberGenerator.new()
+var _size: Vector2i
+var _passable = PackedByteArray()
+var _tiles: Array = []
+var _edges: Array = []
+var _roads: Array = []
+var _trail_cells = {}
+var _shrubs: Array = []
+var _dust: Array = []
+var _lamps: Array = []
+var _ripples: Array = []
+var _deep: Array = []
+var _pool_life: Array = []
+var _floor_marks: Array = []
+var _groups = {}
+var _glow = ""
+var _wind = Color.WHITE
+var _room_color: Color
+var _sky: Color
+
+func build(region: int, underground: bool, seed_value: int) -> void:
+	_region = region
+	_below = underground
+	_rng.seed = seed_value
+	for list in [doors, props, spawns, route, _tiles, _edges, _roads, _shrubs, _dust, _lamps, _ripples, _deep, _pool_life, _floor_marks]:
+		list.clear()
+	_groups.clear()
+	_trail_cells.clear()
+	focus = Vector2.INF
+	_glow = "aura%d" % region
+	_room_color = DUST[region]
+	_wind = FLECK[region]
+	_sky = [Color("231923"),Color("1b192a"),Color("101628"),Color("361824"),Color("11132c")][region]
+	_size = Vector2i(56,42)
+	if underground:
+		_size = Vector2i(PLANS[region].back()[0]+13,53)
+	bounds = Rect2(Vector2.ZERO, Vector2(_size)*TILE)
+	_passable.resize(_size.x*_size.y)
+	_passable.fill(0 if underground else 1)
+	if underground:
+		_dungeon()
+	else:
+		_surface()
+	_tile_map()
+
+func blocked(p: Vector2, r: float) -> bool:
+	if p.x-r < 0 or p.y-r < 0 or p.x+r >= bounds.end.x or p.y+r >= bounds.end.y:
+		return true
+	var a = int((p.x-r)/TILE)
+	var b = int((p.x+r)/TILE)
+	for y in range(int((p.y-r)/TILE), int((p.y+r)/TILE)+1):
+		var offset = y*_size.x
+		for x in range(a,b+1):
+			if not _passable[offset+x]:
+				return true
+	return false
+
+func _open(tile: Vector2i) -> bool:
+	if tile.x < 0 or tile.y < 0 or tile.x >= _size.x or tile.y >= _size.y:
+		return false
+	return _passable[tile.x+tile.y*_size.x] != 0
+
+func _choose(options: Array):
+	return options[_rng.randi_range(0, options.size()-1)]
+
+func _vec(x: int, y: int) -> Vector2:
+	return Vector2(_rng.randi_range(-x,x),_rng.randi_range(-y,y))
+
+func _at(cell: Vector2i) -> Vector2:
+	return Vector2(cell*TILE)+Vector2(12,12)
+
+func _carve(at: Vector2i, w: int, h: int, roundness: float) -> void:
+	for j in range(-h,h+1):
+		var y = at.y+j
+		if y < 1 or y >= _size.y-1:
+			continue
+		for i in range(-w,w+1):
+			var x = at.x+i
+			if x < 1 or x >= _size.x-1:
+				continue
+			if Vector2(float(i)/w,float(j)/h).length_squared() <= roundness:
+				_passable[x+y*_size.x] = 1
+
+func _dungeon() -> void:
+	var plan = PLANS[_region]
+	var horiz = _rng.randf() > 0.5
+	var vert = _rng.randf() > 0.5
+	var last: Vector2i
+	for i in range(plan.size()):
+		var room = Vector2i(plan[i][0],plan[i][1])
+		if i > 0 and i < plan.size()-1:
+			room += Vector2i(_vec(2 if _region > 1 else 1,2 if _region > 1 else 1))
+		if horiz: room.x = _size.x-1-room.x
+		if vert: room.y = _size.y-1-room.y
+		var big = (i == plan.size()-1)
+		var w = 9 if big else _rng.randi_range(4,6)
+		var h = 7 if big else _rng.randi_range(3,5)
+		var roundness = [2.0,1.64,1.03,1.34,1.18][_region]
+		_carve(room,w,h,roundness)
+		if i > 0:
+			var length = int(Vector2(room-last).length()*2)
+			var breadth = _rng.randi_range(2,3)
+			for j in range(length):
+				var p = Vector2(last).lerp(Vector2(room),float(j)/length).round()
+				_carve(Vector2i(p),breadth,breadth,1.15)
+			if i%2 == 0 and not big:
+				# Pocket rooms for salvage off the main line.
+				var branch = Vector2(room-last).orthogonal().normalized()*_choose([-1,1])
+				var side = room+Vector2i((branch*8).round())
+				side = side.clamp(Vector2i(5,5),_size-Vector2i(6,6))
+				for j in range(8):
+					_carve(Vector2i(Vector2(room).lerp(Vector2(side),j/8.0)),1,1,2)
+				_carve(side,3,3,1.3)
+				for n in range(4):
+					_place(_choose(["crate","barrel","pot","relic"]),_at(side)+_vec(33,33))
+		route.append(_at(room))
+		last = room
+	start = route.front()
+	arena = route.back()
+	# Discard anything rolled before the path which landed across it.
+	for obj in props.duplicate():
+		if _near_route(obj.pos,37):
+			props.erase(obj)
+	_reindex()
+	for i in range(1,route.size()-1):
+		var p = route[i]
+		spawns.append(p)
+		if i%2 or _region>=2: _floor_marks.append(p)
+		# Each room has a landmark that can be knocked down for salvage.
+		for offset in [Vector2(0,-54),Vector2(77,-39),Vector2(-77,-39),Vector2(0,62)]:
+			var landmark = p+offset
+			if not _near_route(landmark,46) and _place("monument",landmark):
+				break
+		# Pillars on the flanks and breakable alcove loot, never in the lane.
+		for x in [-1,1]:
+			for y in [-1,1]:
+				var at = p+Vector2(x*71,y*52)+_vec(7,5)
+				if not _near_route(at,35):
+					_place(_choose(["pillar","column","relic"]),at)
+	for i in range(380):
+		var p = Vector2(_rng.randi_range(18,int(bounds.end.x)-18),_rng.randi_range(18,int(bounds.end.y)-18))
+		if blocked(p,12) or p.distance_to(start)<66 or p.distance_to(arena)<138 or _near_route(p,39):
+			continue
+		var kind = _choose(["crate","crate","barrel","pot","pot","rock","relic","relic","relic"])
+		_place(kind,p)
+	for angle in range(0,360,45):
+		var p = arena+Vector2(cos(deg_to_rad(angle))*166,sin(deg_to_rad(angle))*123)
+		if not _near_route(p,38):
+			_place("pillar",p)
+
+func _near_route(p: Vector2, dist: float) -> bool:
+	for i in range(1,route.size()):
+		if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,route[i-1],route[i])) < dist*dist:
+			return true
+	return false
+
+func _surface() -> void:
+	start = bounds.get_center()
+	arena = start
+	# Five radial walks. Keep the first doorstep in the opening vista.
+	var pads = [
+		[Vector2(218,-23),Vector2(-330,-267),Vector2(148,-314),Vector2(404,298),Vector2(-361,289)],
+		[Vector2(229,-11),Vector2(-470,-123),Vector2(36,-249),Vector2(463,188),Vector2(-234,300)],
+		[Vector2(227,-16),Vector2(-248,-313),Vector2(389,-260),Vector2(156,308),Vector2(-443,218)],
+		[Vector2(238,-35),Vector2(-368,-244),Vector2(237,-304),Vector2(287,237),Vector2(-252,327)],
+		[Vector2(200,-19),Vector2(-480,-224),Vector2(38,-328),Vector2(429,266),Vector2(-453,267)]
+	][_region]
+	var directions = [_region]
+	for i in range(5):
+		if i != _region:
+			directions.insert(_rng.randi_range(1,directions.size()),i)
+	var flip = -1 if _region%2 == 1 else 1
+	for i in range(5):
+		var at = start+Vector2(pads[i].x*flip,pads[i].y)+_vec(11 if i==0 else 45,9 if i==0 else 22)
+		var dest = directions[i]
+		doors.append({"pos":at,"name":dungeon_names[dest],"region":dest})
+		_place(FACADES[dest],at-Vector2(0,42))
+		_path(start,at)
+	# Secondary trails wander between landmarks.
+	if _region != 3: _path(doors[0].pos,doors[3].pos)
+	if _region != 2: _path(doors[1].pos,doors[2].pos)
+	if _region != 4: _path(doors[4].pos,doors[1].pos)
+	if _region in [2,4]: _path(doors[0].pos,doors[2].pos)
+	if _region in [1,3]: _path(doors[3].pos,doors[4].pos)
+	# Ribbon of water around the island and ponds between the spokes.
+	var ponds = [[Vector2(425,48),4.6,2.8],[Vector2(-208,35),3.1,2.8],
+		[Vector2(-99,325),4.4,2.2],[Vector2(-90,-324),2.7,1.7]]
+	if _region==1:
+		ponds[1] = [Vector2(-392,57),4.0,2.4]
+		ponds[3] = [Vector2(302,-285),5.2,3.4]
+	elif _region==2:
+		ponds[1] = [Vector2(-204,47),4.7,3.9]
+		ponds.append([Vector2(93,-206),6.2,3.4])
+		ponds.append([Vector2(-460,-188),3.0,6.2])
+	elif _region==3:
+		ponds[1] = [Vector2(-256,-61),3.1,5.3]
+		ponds.append([Vector2(-426,53),2.9,4.7])
+	elif _region==4:
+		ponds[1] = [Vector2(-239,33),4.1,2.3]
+		ponds.append([Vector2(69,290),4,4])
+	for y in range(_size.y):
+		for x in range(_size.x):
+			var tile = Vector2i(x,y)
+			var p = _at(tile)
+			var edge = mini(mini(x,_size.x-1-x),mini(y,_size.y-1-y))
+			var pool = edge < 1 or (edge == 1 and _rng.randf()<0.45)
+			for pond in ponds:
+				var offset = p-start-pond[0]*Vector2(flip,1)
+				if (offset/Vector2(pond[1],pond[2])).length() < TILE*_rng.randf_range(0.79,1.25):
+					pool = true
+			if pool and not _trail_cells.has(tile) and not _near_door(p,100):
+				_passable[x+y*_size.x] = 0
+	# Trim single-cell puddles. Avoid one-tile peninsulas that catch a dash.
+	var shallows = []
+	for y in range(2,_size.y-2):
+		for x in range(2,_size.x-2):
+			var tile = Vector2i(x,y)
+			if _open(tile): continue
+			var dry = 0
+			for d in DIRS:
+				if _open(tile+d): dry += 1
+			if dry>=3:shallows.append(x+y*_size.x)
+	for index in shallows: _passable[index] = 1
+	_place("sign",start+Vector2(46,-34))
+	_place("post",start+Vector2(-61,24))
+	for door in doors:
+		var p = door.pos
+		for d in [-1,1]:
+			_place("post",p+Vector2(d*56,12))
+			_place(_choose(["crate","barrel","pot"]),p+Vector2(d*78,4))
+			_place(_choose(["rock","bush"]),p+Vector2(d*69,-36))
+		var v = (start-p).normalized()
+		_reserve_spawn(p+v*117)
+	for point in [Vector2(-475,-126),Vector2(-236,179),Vector2(38,223),Vector2(-122,-190),
+		Vector2(252,164),Vector2(443,-175),Vector2(-540,247),Vector2(28,-375),Vector2(-474,55),
+		Vector2(541,94),Vector2(162,-149)]:
+		var p = start+point*Vector2(flip,1)+_vec(21,17)
+		_reserve_spawn(p)
+	_reserve_spawn(start+Vector2(204*flip,88))
+	# Hand-placed framing for the first clearing.
+	for offset in [Vector2(-279,-52),Vector2(-183,-97),Vector2(-127,143),
+		Vector2(-290,160),Vector2(140,166),Vector2(284,122),Vector2(86,-110)]:
+		var p = start+offset*Vector2(flip,1)
+		if not _forbidden(p,33): _place("tree",p)
+	for offset in [Vector2(95,51),Vector2(-97,46),Vector2(-115,37),Vector2(127,-67)]:
+		var p = start+offset*Vector2(flip,1)
+		if not _forbidden(p,22): _place(_choose(["crate","pot","barrel"]),p)
+	for i in range(520):
+		var p = Vector2(_rng.randi_range(36,1308),_rng.randi_range(36,972))
+		if _forbidden(p,30) or blocked(p,11): continue
+		var k = _choose(["tree","tree","tree","bush","bush","rock","crate","pot","barrel","column"])
+		if i < 152: k = "tree"
+		_place(k,p)
+		if k == "tree" and _rng.randf()<0.61:
+			var q = p+_vec(43,26)
+			if not _forbidden(q,18): _place("bush",q)
+
+func _reserve_spawn(p: Vector2) -> void:
+	# Leave the clearing calm until the player chooses a direction.
+	for offset in [Vector2.ZERO,Vector2(37,27),Vector2(-34,-28),Vector2(18,-37)]:
+		var q = p+offset
+		if q.distance_squared_to(start)<193*193 or blocked(q,28) or _near_door(q,85):
+			continue
+		var valid = true
+		for obj in props:
+			if obj.pos.distance_to(q)<obj.r+38:
+				valid = false
+				break
+		for prev in spawns:
+			if prev.distance_to(q)<98:
+				valid = false
+				break
+		if valid:
+			spawns.append(q)
+			return
+
+func _near_door(p: Vector2, dist: float) -> bool:
+	for door in doors:
+		if door.pos.distance_squared_to(p)<dist*dist: return true
+	return false
+
+func _forbidden(p: Vector2, margin: float) -> bool:
+	if p.distance_squared_to(start) < pow(43+margin,2) or _near_door(p,58+margin):
+		return true
+	if margin>=30 and absf(p.x-start.x)<60 and p.y>start.y and p.y<start.y+135:
+		return true
+	if _trail_cells.has(Vector2i(p/TILE)): return true
+	for spawn in spawns:
+		if spawn.distance_squared_to(p)<pow(margin+12,2): return true
+	return false
+
+func _path(a: Vector2,b: Vector2) -> void:
+	var count = ceili(a.distance_to(b)/13)
+	var ax = (b-a).orthogonal().normalized()
+	var bow = _rng.randf_range(-39,39)
+	for i in range(count+1):
+		var f = float(i)/count
+		var p = a.lerp(b,f)+ax*(sin(f*PI)*bow+sin(f*PI*3)*8)
+		p = p.round()
+		_roads.append([p,ART["path%d_%d"%[_region,_rng.randi_range(0,4)]]])
+		var tile = Vector2i(p/TILE)
+		_trail_cells[tile] = true
+		for d in DIRS: _trail_cells[tile+d] = true
+
+func _index(obj: Dictionary) -> void:
+	var cell = Vector2i(obj.pos/80.0)
+	if not _groups.has(cell): _groups[cell] = []
+	_groups[cell].append(obj)
+
+func _reindex() -> void:
+	_groups.clear()
+	for obj in props:
+		_index(obj)
+
+func _place(kind: String, pos: Vector2) -> bool:
+	var data = OBJECTS[kind]
+	var r = float(data[0])
+	if blocked(pos,r): return false
+	var bucket = Vector2i(pos/80.0)
+	var gap = 10 if kind=="tree" else 2
+	for y in range(-1,2):
+		for x in range(-1,2):
+			var cell = bucket+Vector2i(x,y)
+			if not _groups.has(cell): continue
+			for obj in _groups[cell]:
+				var dist = r+obj.r+gap
+				if kind=="tree" and obj.kind=="tree": dist = 53
+				if obj.pos.distance_squared_to(pos)<dist*dist: return false
+	var variant = _rng.randi_range(0,2)
+	var tile = kind
+	if kind in ["tree","bush","relic"]:
+		tile = ("crown" if kind=="tree" else kind)+"%d_%d"%[_region,variant]
+	elif kind in ["pillar","column","monument"]:
+		tile += str(_region)
+	elif kind in ["crate","pot","barrel","rock"]:
+		tile += str(variant)
+	var obj = {"pos":pos.round(),"kind":kind,"hp":float(data[1]),"r":r,"variant":variant,"tile":tile}
+	props.append(obj)
+	_index(obj)
+	return true
+
+func _tile_map() -> void:
+	for y in range(_size.y):
+		for x in range(_size.x):
+			var cell = Vector2i(x,y)
+			var p = _at(cell)
+			var open = _open(cell)
+			var kind = "f" if _below else "g"
+			var shade = Color.WHITE
+			var key = ""
+			if not open:
+				kind = "void" if _below else "pool"
+				var raised = _below and _open(cell+Vector2i.DOWN)
+				if raised: kind = "wall"
+				for i in range(4):
+					var other = cell+DIRS[i]
+					var lip = _below and i==2 and _open(other+Vector2i.DOWN)
+					if not _open(other) and not lip: continue
+					if raised and i==2: continue
+					var strip = "rim" if _below else "bank"
+					_edges.append([Vector2(cell*TILE),ART["%s%d_%d"%[strip,_region,i]]])
+				if not _below:
+					for i in range(4):
+						if _open(cell+DIRS[i]) and _open(cell+DIRS[(i+3)%4]):
+							_edges.append([Vector2(cell*TILE),ART["curve%d_%d"%[_region,i]]])
+					if _rng.randf() < 0.23:
+						_pool_life.append([p,ART["pond%d_%d"%[_region,_rng.randi_range(0,2)]]])
+				elif not raised and _rng.randf()<0.042:
+					var room = true
+					for dy in range(-2,3):
+						for dx in range(-2,3):
+							if _open(cell+Vector2i(dx,dy)):room = false
+					if room:
+						_deep.append([p,ART["depth%d_%d"%[_region,_rng.randi_range(0,2)]]])
+				if not _below and _rng.randf() < 0.46:
+					_ripples.append(p+_vec(7,8))
+				if raised and _rng.randf() < 0.23:
+					_lamps.append(p)
+				if kind=="void" and _region==3:
+					shade = Color(0.6,0.53,0.58)
+					if _rng.randf()<0.14:_ripples.append(p+_vec(8,9))
+				key = "%s%d_%d"%[kind,_region,_rng.randi_range(0,4)]
+			elif _below:
+				key = "f%d_%d"%[_region,_rng.randi_range(0,11)]
+				var touches = 0
+				for d in DIRS:
+					if not _open(cell+d): touches += 1
+				if touches > 0:
+					shade = Color(0.76,0.74,0.82)
+					if not _open(cell+Vector2i.UP):shade = Color(0.55,0.55,0.66)
+				if _rng.randf() < (0.49 if touches else 0.09) and p.distance_to(arena)>84:
+					var tile = "rubble%d_%d"%[_region,_rng.randi_range(0,4)]
+					if _region < 2 and _rng.randf()<0.18:
+						tile = "bones%d"%_rng.randi_range(0,2)
+					_shrubs.append([p+_vec(6,6),ART[tile]])
+				if _rng.randf()<0.06:
+					_dust.append([p,ART[_glow]])
+			else:
+				var low = int(sin(x*0.35)+cos(y*0.45+x*0.28)>0.5)
+				var variant = _rng.randi_range(0,7)+low*4
+				key = "g%d_%d"%[_region,variant]
+				if _rng.randf() < 0.07:
+					var accent = "sun" if _rng.randf()<0.45 else "shade"
+					_dust.append([p,ART[accent+str(_region)]])
+				if _rng.randf() < (0.54 if not _trail_cells.has(cell) else 0.12):
+					var flower = _choose([0,0,0,1,2,2,3,4,4])
+					_shrubs.append([p+_vec(10,10),ART["tuft%d_%d"%[_region,flower]]])
+			_tiles.append([ART[key],shade])
+
+func _stamp(c: CanvasItem,key: String,p: Vector2,anchor: Vector2,mod: Color = Color.WHITE) -> void:
+	var tex = ART[key]
+	c.draw_texture_rect_region(SHEET,Rect2((p-tex.size*anchor).round(),tex.size),tex,mod)
+
+func _light(c: CanvasItem,p: Vector2,kind: int,size: float,alpha: float) -> void:
+	var src = ART["aura%d"%kind]
+	var span = Vector2.ONE*round(size)
+	c.draw_texture_rect_region(SHEET,Rect2((p-span/2).round(),span),src,Color(1,1,1,alpha))
+
+func ground(c: CanvasItem,view: Rect2,t: float) -> void:
+	var origin = Vector2i((view.position/TILE).floor()).max(Vector2i.ZERO)
+	var end = Vector2i((view.end/TILE).ceil()).min(_size)
+	var ext = view.grow(32.0)
+	for y in range(origin.y,end.y):
+		for x in range(origin.x,end.x):
+			var part = _tiles[x+y*_size.x]
+			c.draw_texture_rect_region(SHEET,Rect2(x*TILE,y*TILE,TILE,TILE),part[0],part[1])
+	for edge in _edges:
+		if ext.has_point(edge[0]):
+			c.draw_texture_rect_region(SHEET,Rect2(edge[0],edge[1].size),edge[1])
+	var expanded = view.grow(96)
+	for area in _deep:
+		if not expanded.has_point(area[0]):continue
+		var tint = Color(0.71,0.73,0.84,0.42 if _region!=3 else 0.75)
+		c.draw_texture_rect_region(SHEET,Rect2(area[0]-Vector2(48,40),area[1].size),area[1],tint)
+	for p in _floor_marks:
+		if expanded.has_point(p):
+			_stamp(c,"floor_mark%d"%_region,p,Vector2(0.5,0.5),Color(1,1,1,0.58))
+	for p in _ripples:
+		if not ext.has_point(p): continue
+		var phase = t*1.7+p.x*0.4+p.y*0.2
+		var alpha = sin(phase)*0.34+0.44
+		var color = Color(_room_color if _below else WATER[_region],alpha)
+		var at = p+Vector2(round(sin(phase)*4),round(cos(phase)*2))
+		c.draw_rect(Rect2(at,Vector2(7,1)),color)
+		c.draw_rect(Rect2(at+Vector2(5,-2),Vector2(4,1)),color)
+		if _below: _light(c,at,3,73,alpha)
+	for parts in _pool_life:
+		if not ext.has_point(parts[0]):continue
+		var at = parts[0]+Vector2(round(sin(t*1.3+parts[0].x)),0)
+		c.draw_texture_rect_region(SHEET,Rect2(at-Vector2(18,13),parts[1].size),parts[1])
+	for mark in _roads:
+		if ext.has_point(mark[0]):
+			var tint = Color(1,1.06,1.2) if _region==1 else Color.WHITE
+			c.draw_texture_rect_region(SHEET,Rect2(mark[0]-Vector2(28,28),mark[1].size),mark[1],tint)
+	if _below and view.grow(116).has_point(arena):
+		_stamp(c,"seal%d"%_region,arena,Vector2(0.5,0.5),Color(1,1,1,0.77+sin(t*1.72)*0.18))
+		_light(c,arena,_region,210,0.26+sin(t*1.72)*0.14)
+	for item in _shrubs:
+		var p = item[0]
+		if not ext.has_point(p): continue
+		if not _below:
+			p.x += round(sin(t*2+p.x*0.03+sin(p.y*0.3))*0.84)
+		c.draw_texture_rect_region(SHEET,Rect2(p-item[1].size/2,item[1].size),item[1])
+	for lamp in _lamps:
+		if not ext.has_point(lamp): continue
+		var flicker = sin(t*11+lamp.x*4)*0.11+sin(t*6+lamp.y)*0.08
+		c.draw_rect(Rect2(lamp-Vector2(2,3),Vector2(5,10)),Color("211924"))
+		c.draw_rect(Rect2(lamp-Vector2(4,3),Vector2(9,3)),Color("926346"))
+		c.draw_rect(Rect2(lamp-Vector2(2,7),Vector2(5,5)),_room_color)
+		c.draw_rect(Rect2(lamp-Vector2(1,9+round(flicker*9)),Vector2(2,6)),Color("fff2ce"))
+		_light(c,lamp,_region,124,0.84+flicker)
+	for item in _dust:
+		var p = item[0]
+		if not expanded.has_point(p): continue
+		if not _below: p += Vector2(sin(p.x+t*0.4)*12,cos(p.y+t*0.45)*5)
+		var tint = Color(1,1,1,0.56 if _below else 0.78)
+		c.draw_texture_rect_region(SHEET,Rect2((p-item[1].size/2).round(),item[1].size),item[1],tint)
+	if not _below:
+		# Cast the canopy silhouettes onto the grass, behind actors and loot.
+		for obj in props:
+			if obj.hp<=0 or obj.kind!="tree" or not expanded.has_point(obj.pos): continue
+			var silhouette = ART[obj.tile]
+			var pos = obj.pos+Vector2(-17+round(sin(t*1.4+obj.pos.x)), -17)
+			c.draw_texture_rect_region(SHEET,Rect2(pos,Vector2(88,45)),silhouette,Color(0.06,0.17,0.28,0.25))
+	# Permanent stairways survive the loss of their façades.
+	for door in doors:
+		var p = door.pos
+		if not ext.has_point(p): continue
+		c.draw_rect(Rect2(p-Vector2(19,24),Vector2(38,29)),Color("282335"))
+		c.draw_rect(Rect2(p-Vector2(16,22),Vector2(32,26)),Color("121120"))
+		for j in range(4):
+			c.draw_rect(Rect2(p+Vector2(-16,-12+j*4),Vector2(32,3)),Color("454256").lightened(j*0.09))
+		for dx in [-1,1]:
+			c.draw_rect(Rect2(p+Vector2(dx*18-1,-26),Vector2(3,32)),Color("8e7768"))
+			c.draw_rect(Rect2(p+Vector2(dx*18-1,-26),Vector2(3,2)),Color("d6b987"))
+
+func prop(c: CanvasItem,obj: Dictionary,t: float) -> void:
+	var p = obj.pos
+	var s = obj.kind
+	var sway = round(sin(t*1.56+p.y*0.37+p.x*0.024)+sin(t*2.1+p.x*0.018)*0.42)
+	var player = focus
+	var fade = Color.WHITE
+	var anchor = Vector2(0.5,1)
+	var pulse = 0.74+0.09*sin(t*6.42+p.x)+0.08*sin(t*9.62+p.y)
+	if s in FACADES:
+		p.y += 40
+		_stamp(c,"shadow2",p-Vector2(0,5),Vector2(0.5,0.5))
+		if absf(player.x-p.x)<58 and player.y>p.y-109 and player.y<p.y-38:
+			fade.a = 0.48
+		_stamp(c,obj.tile,p,anchor,fade)
+		if obj.hp < OBJECTS[s][1]:
+			_wear(c,obj,p-Vector2(33,24),fade.a)
+			if obj.hp < OBJECTS[s][1]*0.6: _wear(c,obj,p+Vector2(32,-19),fade.a)
+		var id = FACADES.find(s)
+		for side in [-1,1]:
+			var at = p+Vector2(side*(20 if id==0 else 32),-38)
+			_light(c,at,id,74,pulse)
+		return
+	if s == "tree":
+		_stamp(c,"shadow1",p+Vector2(6,-3),Vector2(0.5,0.5))
+		_stamp(c,"base%d_%d"%[_region,obj.variant],p+Vector2(0,3),anchor)
+		if obj.hp < OBJECTS[s][1]:
+			c.draw_line(p+Vector2(-6,-8),p+Vector2(5,-13),Color("391d2a"),3)
+			c.draw_line(p+Vector2(-6,-9),p+Vector2(4,-13),Color("ffa65f"),1)
+			c.draw_line(p+Vector2(-5,-10),p+Vector2(-5,-15),Color("f6d396"),1)
+		if absf(player.x-p.x)<43 and player.y>p.y-114 and player.y<p.y+8:
+			fade.a = 0.35
+		_stamp(c,obj.tile,p+Vector2(sway,-7),anchor,fade)
+		if _region==2 and obj.variant==2:
+			_light(c,p+Vector2(0,-60),2,68,pulse*0.36)
+		return
+	var small = s in ["pot","crate","barrel","sign","post"]
+	_stamp(c,"shadow0",p-Vector2(0,1),Vector2(0.5,0.5),Color(1,1,1,0.58 if small else 0.88))
+	if s=="bush":
+		p.x += sway
+	if not small and absf(player.x-p.x)<21 and player.y>p.y-41 and player.y<p.y+5:
+		fade.a = 0.54
+	if s=="monument" and absf(player.x-p.x)<32 and player.y>p.y-72 and player.y<p.y+5:
+		fade.a = 0.42
+	_stamp(c,obj.tile,p+Vector2(0,3),anchor,fade)
+	if obj.hp < OBJECTS[s][1]: _wear(c,obj,p-Vector2(0,4),fade.a)
+	if s=="monument" and _region>=2:
+		_light(c,p+Vector2(0,-43),_region,99,pulse*0.82)
+		if _region==3:
+			for i in range(4):
+				var phase = fposmod(t*21+i*7+p.x,30)
+				var flame = p+Vector2(round(sin(phase+i)*5)+i*5-10,-47-round(phase))
+				c.draw_rect(Rect2(flame,Vector2(1,2)),Color(_room_color,(1-phase/30.0)*fade.a))
+	if s=="post":
+		_light(c,p+Vector2(6,-26),0,77,pulse)
+	if s=="relic" and _region>=2:
+		_light(c,p+Vector2(0,-18),_region,72,pulse*0.61)
+	if s=="pillar":
+		_light(c,p+Vector2(0,-26),_region,44,pulse*0.67)
+
+func _wear(c: CanvasItem,obj: Dictionary,p: Vector2,alpha: float) -> void:
+	# Chips remain visible until the object is shattered, including on reload.
+	var deep = obj.hp < OBJECTS[obj.kind][1]*0.5
+	var path = PackedVector2Array([p+Vector2(-3,1),p+Vector2(1,-4),p+Vector2(-2,-5),p+Vector2(3,-12)])
+	if deep: path.append(p+Vector2(1,-17))
+	c.draw_polyline(path,Color(0.11,0.075,0.15,alpha),2)
+	c.draw_line(p+Vector2(-1,-7),p+Vector2(3,-12),Color(1,0.75,0.46,alpha*0.7),1)
+	if deep: c.draw_line(p+Vector2(0,-5),p+Vector2(6,-7),Color(0.12,0.07,0.1,alpha),1)
+
+func weather(c: CanvasItem,view: Rect2,t: float) -> void:
+	if _below:
+		c.draw_rect(view,Color(_sky,0.08))
+	elif _region==2:
+		c.draw_rect(view,Color("2a326627"))
+	# Haze drifts in world space with a small amount of parallax.
+	if not _below and _region in [0,1,4]:
+		for i in range(5):
+			var x = fposmod(i*211-view.position.x*0.76+t*6,965)-45+view.position.x
+			var p = Vector2(x,view.position.y)
+			var width = 14+(i*31)%54
+			var wash = Color("ffefb3")
+			wash.a = 0.047+sin(t*0.7+i)*0.019
+			c.draw_colored_polygon(PackedVector2Array([p,p+Vector2(width,0),p+Vector2(width-174,view.size.y),p+Vector2(-183,view.size.y)]),wash)
+	var count = 72 if _below else [52,65,159,127,72][_region]
+	var rain = not _below and _region==2
+	for i in range(count):
+		var layer = 0.68+float(i%8)*0.05
+		var at = Vector2(i*113.77+i*i*0.7,i*43.39+i*i*2.03)-view.position*layer
+		var twinkle = sin(t*(1.7+float(i%4)*0.42)+i*3.56)
+		var drift = cos(t*1.36+i*1.17)
+		if rain:
+			at += Vector2(-115,335)*t*layer
+		elif _below:
+			at += Vector2(t*7*layer+drift*9,twinkle*5+(-32 if _region==3 else -7)*t*layer)
+		else:
+			at += Vector2(t*26*layer+drift*14,twinkle*5+(6 if _region==0 else 26)*t*layer)
+		at = (at.posmodv(view.size+Vector2(34,34))-Vector2(17,17)+view.position).round()
+		var color = Color(_room_color if _below else _wind,0.47+twinkle*0.39)
+		if rain:
+			c.draw_line(at,at+Vector2(-3,8),Color("d6ffff46"),1)
+			if i%5==0 and twinkle>0.3:
+				c.draw_rect(Rect2(at+Vector2(6,7),Vector2(4,1)),Color("c4ffff50"))
+			continue
+		if not _below and _region in [1,4]:
+			var dx = round(drift*2)
+			c.draw_rect(Rect2(at,Vector2(3,2)),color)
+			c.draw_rect(Rect2(at+Vector2(dx,1),Vector2(2,2)),color)
+		else:
+			var size = 2 if i%3==0 else 1
+			c.draw_rect(Rect2(at,Vector2.ONE*size),color)
+			if i%9==0 and not (_region==3 and not _below):
+				_light(c,at,_region if _below else 0,16,color.a*0.59)
+	if not _below and _region in [0,1,4]:
+		for i in range(7):
+			var center = Vector2(i*191+77,i*109+44)-view.position
+			var flap = int(sin(t*13+i*1.8)>0)
+			var offset = Vector2(sin(t*1.27+i)*21,cos(t*2.04+i*0.7)*12+sin(t*3.9+i)*4)
+			var at = (center.posmodv(view.size+Vector2(75,60))+offset+view.position-Vector2(36,30)).round()
+			var wing = Color("adfbff") if i%2==1 else Color("ffe083")
+			c.draw_rect(Rect2(at,Vector2(1,3)),Color("302845"))
+			for side in [-1,1]:
+				c.draw_rect(Rect2(at+Vector2(side*(flap+1)-flap,-1),Vector2(flap+1,3)),wing)
+				c.draw_rect(Rect2(at+Vector2(side,2),Vector2(1,1)),Color("fff3ca"))
+	# Hovering gold keystones indicate descent, even after a façade collapses.
+	for door in doors:
+		var p = door.pos+Vector2(0,-27+round(sin(t*2.8)*2))
+		if not view.grow(26).has_point(p): continue
+		var cleared = door.get("cleared",false)
+		var color = Color("67e2c4") if cleared else Color("ffe9a2")
+		_light(c,p,2 if cleared else 0,41,0.8)
+		c.draw_colored_polygon(PackedVector2Array([p+Vector2(0,-7),p+Vector2(5,0),p+Vector2(0,7),p+Vector2(-5,0)]),Color("36263b"))
+		c.draw_polyline(PackedVector2Array([p+Vector2(0,-6),p+Vector2(4,0),p+Vector2(0,6),p+Vector2(-4,0),p+Vector2(0,-6)]),color,1)
+		c.draw_rect(Rect2(p-Vector2(1,2),Vector2(2,4)),color)

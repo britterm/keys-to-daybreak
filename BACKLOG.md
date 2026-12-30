@@ -1,0 +1,30 @@
+# Keys to Daybreak
+
+A top-down, real-time Godot roguelike. A lone traveler wakes in a dream emptied of people. Each door below the hills gives a fear a body. Take five keys, call Fear into daylight, and wake.
+
+## World and level design
+- [x] Build five richly dressed outdoor regions with paths, grass, animated foliage, weather, wandering lights and multiple recognizable dungeon entrances including a ruined house and cave.
+- [x] Build five dungeon themes including dusty stone, cellars, catacombs, bioluminescence, lava and crystals. Design connected, varied rooms and a final arena. Change the route and destination on subsequent runs.
+- [x] Place destructible trees, structures, crates, pots, barrels and dungeon props. Make travel, collision and points of interest readable.
+
+## Character and creature art
+- [x] Articulate the traveler for idle, fast run, dash, weapon-specific attacks, sweep, slam and spellcasting. Layer distinct helmets, hands, chests, boots, legs and capes. Show each equipped weapon.
+- [x] Animate timid wildlife and distinct melee and ranged swarm creatures. Give five aspects and Fear unique silhouettes and attack tells.
+- [x] Illustrate weapons, armor, rings and collectible loot for the bag, equipment slots and world.
+
+## Equipment and camp
+- [x] Provide common and named weapons across sword, axe, hammer, polearm, bow, crossbow, gunpowder, elemental staff and spellblade families. Differentiate armor and accessory effects.
+- [x] Limit the bag and support leaving gear behind. Equip head, hands, chest, legs, feet, two rings, cape and weapon only at camp. Compare items, salvage for parts and improve gear.
+- [x] Create a branching camp skill tree with XP costs, dash ranks I–V, passive upgrades and new active techniques. Explain controls and combos.
+
+## Play and progression
+- [x] Generate a run, populate the world, navigate and interact. Support a clear-area camp with tent, fire, rest, equipment and skills, and suspend/resume.
+- [x] Make melee arcs, reach, projectile volleys, gun recoil, spells and elemental sword attacks feel distinct. Implement slash, blunt, pierce, fire, frost and lightning with vulnerabilities, resistances and status combinations.
+- [x] Build crowd control and combos including Sweep into Slam, with fast movement and invulnerable dash. Add hit stop, shake, cracks, debris, light, sparks, trails and readable damage feedback.
+- [x] Implement flocking enemies, fleeing animals, telegraphed attacks, five aspect encounters and keys. Surface return changes biome. Summon Fear anywhere outdoors and defeat it to awaken. Include loss, restart and a joyful ending.
+
+## Presentation and delivery
+- [x] Create illustrated title and ending, readable HUD, objective and path guidance, pause, sound controls and onboarding.
+- [x] Compose an original soundtrack and add sound effects.
+- [x] Integrate and test complete runs, crafting, restart, saving, controls and exports. Document how to play, build and extend.
+- [x] Publish source in a new public GitHub repository, provide playable web and desktop builds, and verify public access.

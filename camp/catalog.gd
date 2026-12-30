@@ -1,0 +1,177 @@
+extends RefCounted
+## Gear generation and the permanent definitions used by the camp.
+
+const SLOTS := ["head", "chest", "legs", "feet", "cape", "hands", "ring1", "ring2", "weapon"]
+const SLOT_NAMES := ["Head", "Chest", "Legs", "Feet", "Cape", "Hands", "Ring I", "Ring II", "Weapon"]
+const WEAPONS := ["sword", "axe", "hammer", "spear", "bow", "crossbow", "gun", "staff", "blade"]
+const ELEMENTS := ["fire", "frost", "lightning"]
+const TIERS := ["Common", "Fine", "Rare", "Relic"]
+const MAX_LEVEL := 3
+const BASE := {
+	"sword": [18, "slash", "Sword", "Trail sword", "Duelist's steel", "Wren's Talon", "Promise"],
+	"axe": [24, "slash", "Axe", "Wood axe", "Hunter's axe", "Wolfjaw", "Last Harvest"],
+	"hammer": [30, "blunt", "Hammer", "Maul", "Forge hammer", "Lockbreaker", "World's End"],
+	"spear": [20, "pierce", "Spear", "Ash spear", "Barbed lance", "Night Heron", "Farthest Star"],
+	"bow": [18, "pierce", "Bow", "Elm bow", "Recurve bow", "Bullfinch", "Wind Singer"],
+	"crossbow": [30, "pierce", "Crossbow", "Crossbow", "Steel arbalest", "Blackthorn", "Star Piercer"],
+	"gun": [36, "pierce", "Gun", "Flintlock", "Brass musket", "Smokebell", "Grand Finale"],
+	"staff": [18, "", "Staff"],
+	"blade": [21, "", "Spellblade"]
+}
+const MAGIC := {
+	"staff": {
+		"fire": ["Ember staff", "Crimson branch", "Candlelight", "The First Flame"],
+		"frost": ["Frost staff", "Rime branch", "Still Winter", "The Pale Moon"],
+		"lightning": ["Spark staff", "Charged branch", "Cloudburst", "Thundercall"]
+	},
+	"blade": {
+		"fire": ["Ember blade", "Flame falchion", "Red Horizon", "Daybreak"],
+		"frost": ["Frost blade", "Ice falchion", "Cold Snap", "First Snow"],
+		"lightning": ["Spark blade", "Storm falchion", "Forked Light", "Heaven's Edge"]
+	}
+}
+const TIPS := {
+	"sword":"Quick cuts hit several foes at once.",
+	"axe":"A broad chop interrupts small foes.",
+	"hammer":"Sends out a shockwave. Shatters ice.",
+	"spear":"Lunge forward to pierce shocked foes.",
+	"bow":"Fire fast arrows at shocked foes.",
+	"crossbow":"Heavy bolts interrupt small foes.",
+	"gun":"Fires three pellets with heavy recoil.",
+	"fire":"Burn frozen enemies to trigger Steam.",
+	"frost":"Freeze a crowd, then Slam to shatter.",
+	"lightning":"Lightning arcs to two nearby foes."
+}
+const MAGIC_COLOR := {"fire":Color("ff824b"), "frost":Color("72e8fd"), "lightning":Color("cf9aff")}
+const GARMENTS := {
+	"head": ["hood", "helm", "cowl"],
+	"hands": ["gloves", "gauntlets", "wraps"],
+	"chest": ["tunic", "cuirass", "robe"],
+	"legs": ["trousers", "greaves", "leggings"],
+	"feet": ["boots", "sabatons", "treads"],
+	"cape": ["cloak", "mantle", "veil"]
+}
+const SETS := [
+	["Scout", "Briar", "Foxglove", "Wildwood"],
+	["Iron", "Sentinel", "Castle", "First Light"],
+	["Mystic", "Seer", "Moonlit", "Dreamer's"]
+]
+const SET_COLORS := [
+	[Color("36949a"), Color("82a851"), Color("439cd3"), Color("de6045")],
+	[Color("8d9fb4"), Color("779ec1"), Color("bb8470"), Color("ebbe64")],
+	[Color("8567b3"), Color("5f85c8"), Color("b1659b"), Color("8decda")]
+]
+const RINGS := [
+	["Garnet ring", "The Heart", Color("f46269"), "hp", 12.0],
+	["Lapis ring", "Still Water", Color("7895ff"), "armor", 0.035],
+	["Opal ring", "Night Owl", Color("8dfadb"), "crit", 0.055],
+	["Amber ring", "The Comet", Color("ffb966"), "power", 0.065],
+	["Jade ring", "Swallowtail", Color("79d579"), "speed", 0.05],
+	["Amethyst ring", "Hourglass", Color("d9a3ff"), "haste", 0.065]
+]
+const LABELS := {"hp":"Health", "armor":"Armor", "power":"Power", "crit":"Critical", "haste":"Attack speed", "speed":"Run speed"}
+const PATHS := [["dash","blink","fleet"], ["vigor","nova","guard"], ["might","whirl","tempo"]]
+# Costs per rank, prerequisite, effect, tactical note, hotkey.
+const SKILLS := {
+	"dash": ["Dash", [100,125,150,175,200], "", "Shorten the delay between dashes by 5% per rank.", "Dash through a swarm as its attacks land, then turn to Sweep.", "Space"],
+	"blink": ["Blink", [175], "dash", "Teleport forward and shock nearby enemies with lightning.", "Pierce a shocked foe with a spear or arrow to trigger Surge.", "3"],
+	"fleet": ["Fleetfoot", [125,175,225], "dash", "Increase your running speed by 5% per rank.", "Circle the pack to draw scattered enemies together.", ""],
+	"vigor": ["Vigor", [80,130,180,230], "", "Increase your maximum health by 12 per rank.", "A larger reserve lets you stay close enough to land a Slam.", ""],
+	"nova": ["Frost Nova", [150], "vigor", "Freeze enemies in a circle around you.", "Freeze a swarm in place, then use Whirl to shatter it.", "1"],
+	"guard": ["Iron Skin", [120,170,220], "vigor", "Block an extra 4% of incoming damage per rank, up to 65% total armor.", "Combine this with plate armor when foes are hard to dodge.", ""],
+	"might": ["Might", [100,150,200,250], "", "Increase attack power by 8% per rank.", "Use Q to Sweep enemies together and E to Slam the group for extra damage.", ""],
+	"whirl": ["Whirl", [175], "might", "Spin your weapon through nearby foes three times.", "Pair with Frost Nova to shatter frozen enemies.", "2"],
+	"tempo": ["Tempo", [125,175,225], "might", "Attack 6% faster per rank.", "Faster attacks leave less time for enemies to close in.", ""]
+}
+
+
+static func _item(slot:String, kind:String, title:String, color:Color, style:int, tier:int) -> Dictionary:
+	return {"slot":slot, "kind":kind, "name":title, "color":color, "style":style, "tier":tier, "level":0,
+		"element":"", "damage":0.0, "base_damage":0.0, "bonuses":{}}
+
+
+static func weapon(kind:String, tier:int, magic:String="fire") -> Dictionary:
+	var row = BASE[kind]
+	var title:String
+	var element:String = row[1]
+	var tint = [Color("c0cddd"), Color("98d4ad"), Color("96b2ff"), Color("ffd479")][tier]
+	if kind in ["staff", "blade"]:
+		element = magic
+		tint = MAGIC_COLOR[element]
+		title = MAGIC[kind][element][tier]
+	else:
+		title = row[3+tier]
+	var item = _item("weapon", kind, title, tint, 0, tier)
+	item.element = element
+	item.base_damage = roundf(row[0] * [1.0, 1.13, 1.28, 1.5][tier])
+	item.damage = item.base_damage
+	if tier >= 2:
+		var perk = {"sword":"haste", "axe":"crit", "hammer":"armor", "spear":"speed",
+			"bow":"crit", "crossbow":"power", "gun":"haste", "staff":"power", "blade":"crit"}[kind]
+		item.bonuses[perk] = [0.0, 0.0, 0.04, 0.08][tier]
+	return item
+
+
+static func garment(slot:String, style:int, tier:int) -> Dictionary:
+	var title = SETS[style][tier] + " " + GARMENTS[slot][style]
+	var tint:Color = SET_COLORS[style][tier]
+	if style == 0 and slot == "cape" and tier == 0:
+		tint = Color("dc5641")
+	var item = _item(slot, slot, title, tint, style, tier)
+	var weight = {"head":1.0, "hands":0.8, "chest":1.6, "legs":1.2, "feet":0.85, "cape":0.8}[slot]
+	var potency:float = weight * (1.0 + tier * 0.32)
+	item.bonuses.armor = [0.014,0.026,0.010][style] * potency
+	if style == 1:
+		item.bonuses.hp = 4.0 * potency
+	elif style == 2:
+		item.bonuses["crit" if slot in ["hands","head","feet"] else "power"] = 0.022 * potency
+	else:
+		item.bonuses["speed" if slot in ["feet","legs","cape"] else "haste"] = 0.018 * potency
+	return item
+
+
+static func ring(index:int, tier:int) -> Dictionary:
+	var row = RINGS[index]
+	var title = row[1] if tier >= 2 else row[0]
+	var item = _item("ring", "ring", title, row[2], index % 3, tier)
+	item.bonuses[row[3]] = row[4] * (1.0 + tier * 0.42)
+	if tier == 3:
+		item.bonuses["power" if row[3] == "crit" else "crit"] = 0.04
+	return item
+
+
+static func loot(rng:RandomNumberGenerator, depth:int, rare:bool) -> Dictionary:
+	var roll:float = rng.randf() + clampi(depth, 0, 5) * 0.055
+	var tier := 0
+	if roll > 0.56:
+		tier = 1
+	if roll > 0.87 or rare:
+		tier = 2
+	if roll > 1.12 or (rare and rng.randf() < 0.40):
+		tier = 3
+	var category = rng.randf()
+	if category < 0.46:
+		return weapon(WEAPONS[rng.randi_range(0, 8)], tier, ELEMENTS[rng.randi_range(0, 2)])
+	if category < 0.60:
+		return ring(rng.randi_range(0, 5), tier)
+	return garment(SLOTS[rng.randi_range(0, 5)], rng.randi_range(0, 2), tier)
+
+
+static func bonuses(item:Dictionary, extra_level:int=0) -> Dictionary:
+	var result = {}
+	for key in item.bonuses:
+		var scale_factor := 1.0 if key == "hp" else 1000.0
+		result[key] = roundf(item.bonuses[key] * (1.0 + (item.level+extra_level) * 0.30) * scale_factor) / scale_factor
+	return result
+
+
+static func damage(item:Dictionary, extra_level:int=0) -> float:
+	return roundf(item.base_damage * (1.0 + (item.level+extra_level) * 0.18))
+
+
+static func salvage(item:Dictionary) -> int:
+	return 2 + item.tier * 2 + item.level * 3
+
+
+static func cost(item:Dictionary) -> int:
+	return 3 + item.tier + item.level * 3
