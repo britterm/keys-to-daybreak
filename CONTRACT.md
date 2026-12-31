@@ -9,6 +9,10 @@ The entry point is the AspectsOfFear node in `game.tscn`. Its script, `src/game.
 - `src/combat.gd` controls swarms, bosses, windups, hits, damage and status. Spirit attacks live in `src/lair_attacks.gd`. When adding a weapon, update WEAPONS, its control and heavy pair in `src/techniques.gd` and its attack behavior, register the matching item in the catalog, and provide its sprite and grip.
 - `camp/catalog.gd` defines gear, skill prerequisites and numerical bonuses. `camp/camp.gd` owns the bag, gear and skill purchases. `camp/panel.gd` draws the equipment, skill and crafting views. Recipes, materials and supply icons live in `camp/supplies.gd`. The equipment dictionary uses ring1 and ring2 for items with slot ring.
 
+The playtest selector in `src/playtest.gd` is opt-in via `?debug=true` or `-- --playtest`. Practice runs disable campaign loading, saving and save deletion. A snapshot without the `legacy_layout` field restores its original 1.3 room plan. Newly visited floors use the expanded plans.
+
+`src/bestiary.gd` defines regional rosters, steering and attack overrides. `art/regional.gd` provides their sprite layers. `camp/arsenal.gd` holds weapon lines and perk rules. Variant styles 1–3 map to grip-aligned sprites in `art/forge.gd`.
+
 ## Mouse input
 
 `src/controls.gd` uses relative mouse travel for combat and an independent screen cursor for menus and explicit ground targeting. A change of mode resets the cursor and clears recent motion. `aim` holds the latest direction and `look` follows it except during committed dashes and Blinks. Draw projectile indicators using the same vertical offset as the shot renderer. The camera follows the traveler. Only ground-targeted abilities should convert the cursor back to world coordinates.

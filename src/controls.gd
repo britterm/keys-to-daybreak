@@ -61,7 +61,7 @@ func change(g):
 			capture(g)
 		# Keep relative motion in gameplay panels so OS cursor warps cannot
 		# feed a false turn into the next frame. Pause releases the mouse.
-		elif g.mode in ["title","pause","dead","won"]:
+		elif g.mode in ["title","pause","dead","won","lab"]:
 			Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 			had_capture = false
 	center(g)

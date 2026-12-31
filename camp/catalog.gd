@@ -1,6 +1,7 @@
 extends RefCounted
 ## Gear generation and the permanent definitions used by the camp.
 
+const Arsenal = preload("res://camp/arsenal.gd")
 const SLOTS := ["head", "chest", "legs", "feet", "cape", "hands", "ring1", "ring2", "weapon"]
 const SLOT_NAMES := ["Head", "Chest", "Legs", "Feet", "Cape", "Hands", "Ring I", "Ring II", "Weapon"]
 const WEAPONS := ["sword", "axe", "hammer", "spear", "bow", "crossbow", "gun", "staff", "blade"]
@@ -114,6 +115,20 @@ static func weapon(kind:String, tier:int, magic:String="fire") -> Dictionary:
 	return item
 
 
+static func variant(kind:String,tier:int,line:int) -> Dictionary:
+	var spec = Arsenal.LINES[kind][line]
+	var tint:Color = Color(spec[2]).lightened(0.045*tier)
+	var item = _item("weapon",kind,spec[0][tier],tint,line+1,tier)
+	item.element = spec[1]
+	item.perk = spec[5]
+	item.base_damage = roundf(BASE[kind][0]*spec[3]*[1.0,1.12,1.26,1.44][tier])
+	item.damage = item.base_damage
+	for stat in spec[4]:
+		var value:float = spec[4][stat]
+		item.bonuses[stat] = value*(1.0+tier*0.13) if value>0 else value
+	return item
+
+
 static func garment(slot:String, style:int, tier:int) -> Dictionary:
 	var title = SETS[style][tier] + " " + GARMENTS[slot][style]
 	var tint:Color = SET_COLORS[style][tier]
@@ -146,7 +161,7 @@ static func ring(index:int, tier:int) -> Dictionary:
 	return item
 
 
-static func loot(rng:RandomNumberGenerator, depth:int, rare:bool) -> Dictionary:
+static func loot(rng:RandomNumberGenerator, depth:int, rare:bool, recent_weapons:Array=[]) -> Dictionary:
 	# Keep ordinary finds mostly common even after four conquered aspects.
 	var roll = rng.randf()
 	var progress = clampi(depth, 0, 5)
@@ -160,9 +175,18 @@ static func loot(rng:RandomNumberGenerator, depth:int, rare:bool) -> Dictionary:
 	elif roll < 0.19 + progress*0.014:
 		tier = 1
 	var category = rng.randf()
-	if category < 0.46:
-		return weapon(WEAPONS[rng.randi_range(0, 8)], tier, ELEMENTS[rng.randi_range(0, 2)])
-	if category < 0.60:
+	if category < 0.55:
+		# Filter families only after determining rarity and category, so find
+		# protection never rerolls a chest's tier or crowds out armor.
+		var pool := WEAPONS.duplicate()
+		for previous in recent_weapons:
+			if pool.size()>1: pool.erase(previous)
+		var family:String = pool[rng.randi_range(0,pool.size()-1)]
+		var line := rng.randi_range(0,3)
+		if line==3:
+			return weapon(family,tier,ELEMENTS[rng.randi_range(0,2)])
+		return variant(family,tier,line)
+	if category < 0.69:
 		return ring(rng.randi_range(0, 5), tier)
 	return garment(SLOTS[rng.randi_range(0, 5)], rng.randi_range(0, 2), tier)
 
@@ -171,7 +195,9 @@ static func bonuses(item:Dictionary, extra_level:int=0) -> Dictionary:
 	var result = {}
 	for key in item.bonuses:
 		var scale_factor := 1.0 if key in ["hp","light"] else 1000.0
-		result[key] = roundf(item.bonuses[key] * (1.0 + (item.level+extra_level) * 0.30) * scale_factor) / scale_factor
+		# Improvements never make a weapon's handling penalties worse.
+		var growth:float = 1.0 + (item.level+extra_level)*0.30 if item.bonuses[key]>0 else 1.0
+		result[key] = roundf(item.bonuses[key] * growth * scale_factor) / scale_factor
 	return result
 
 

@@ -235,9 +235,15 @@ func creature(g,e):
 		progress = 1-e.wind/e.duration
 	elif e.recover>0:
 		act = "hit"
-		progress = 1-e.recover/(0.33 if e.boss else 0.18)
+		progress = 1-e.recover/(0.39 if e.boss else 0.18)
 	var p = e.pos
 	g.art.monster(g,p,e.kind,e.dir,g.t+e.phase,e.walk,act,progress,clampf(e.flash*9,0,1))
+	if e.get("daze",0)>0:
+		for j in 3:
+			var phase = g.t*14+j*TAU/3
+			var star = p+Vector2(8*cos(phase),3*sin(phase)-e.r*2-12)
+			g.draw_rect(Rect2(star-Vector2(2,0),Vector2(5,1)),g.GOLD)
+			g.draw_rect(Rect2(star-Vector2(0,2),Vector2(1,5)),g.WHITE)
 	if not e.boss and e.hp<e.max:
 		var b = p+Vector2(-9,-26)
 		g.draw_rect(Rect2(b,Vector2(18,3)),g.INK)

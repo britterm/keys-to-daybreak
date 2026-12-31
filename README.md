@@ -1,6 +1,6 @@
 # Aspects of Fear
 
-[**Play in a desktop browser**](https://britterm.github.io/keys-to-daybreak/) · [Download for macOS, Windows or Linux](https://github.com/britterm/keys-to-daybreak/releases/latest)
+[**Play in a desktop browser**](https://britterm.github.io/keys-to-daybreak/) · [Playtest selector](https://britterm.github.io/keys-to-daybreak/?debug=true) · [Download for macOS, Windows or Linux](https://github.com/britterm/keys-to-daybreak/releases/latest)
 
 You wake in a forest where all the houses stand empty. Under the hills, five aspects of fear have taken shape. Conquer Isolation, Failure, Loss, Judgment and the Unknown. Then call Fear into the daylight and find out what happens when you wake.
 
@@ -8,7 +8,7 @@ You wake in a forest where all the houses stand empty. Under the hills, five asp
 
 ## Your first run
 
-1. Follow the compass toward a distant glow. Each landscape hides three one-floor spirit lairs and a warded main dungeon. Look for wells, cellar doors and burrows. Press **F** to enter. Most ruins are empty.
+1. Follow the compass toward a distant glow. Each landscape hides three one-floor spirit lairs and a warded main dungeon. Look for wells, cellar doors and burrows. Press **F** to enter. Most ruins are empty. Dark tendrils cling to unfinished entrances. They recede into warm light once you clear the site.
 2. Use **WASD** to move and the mouse to turn. Hold **left click** to attack. Try **middle click** to gather foes with Sweep, then **right click** to Slam the group. Dash with **Space** when you see an attack marker.
 3. Search for a glint of gold behind rocks, shrubs and supplies. Break the cover and use **F** to open a chest for a Rare item or Relic. Your bag has 15 spaces. Keep an eye out for gear that increases your light radius underground.
 4. Collect materials, craft with **K** and bandage with **G**. When the area is safe, pitch a tent with **C**. You start with one camp kit and one bandage. Try the bow or fire staff in your bag at camp. Salvage spares, improve equipment or switch to Skills to spend XP.
@@ -16,6 +16,16 @@ You wake in a forest where all the houses stand empty. Under the hills, five asp
 6. Check your progress with **V**. After conquering all five aspects, press **R** on the surface to summon Fear.
 
 ![The character screen after conquering three aspects](docs/aspects.png)
+
+## Playtest mode
+
+[Open the level selector](https://britterm.github.io/keys-to-daybreak/?debug=true) to try a fight without loading or changing your campaign. From source use `godot -- --playtest`. Desktop builds accept the same trailing `-- --playtest` arguments.
+
+Choose a landscape, then a destination. Pick a guardian to go straight to a miniboss fight or select a whole lair to fight your way there. Use the arrows to switch weapon family, variant, upgrade tier and prior aspects. Prior aspects change your training, armor and enemy scaling. The final Fear encounter always counts five aspects.
+
+Press **Enter** to start. Use **F2** during play or the selector button in pause to return. Keep the seed for a rematch or press **N** to roll another layout. The default is the Prism Owl in Petalreach with a +3 Lockbreaker.
+
+![Playtest selector](docs/playtest.png)
 
 ## Aiming
 
@@ -55,7 +65,9 @@ The browser captures mouse movement during play. Press **P** to pause and releas
 
 The game autosaves locally every 12 seconds, when you pause, at camp and between areas. Choose **Continue** on the title screen to resume. The browser and each desktop installation keep separate saves. Browser storage must be enabled. Death ends the run, including its gear, aspects and skills.
 
-**Older saves** carry gear, XP, skills, parts and conquered aspects into a safe clearing. Earlier maps, dropped items, camp locations and partial dungeon progress are replaced by the new layout.
+**Saves from 1.3** keep existing areas and their occupants. Newly generated dungeons and lairs use the longer layouts.
+
+**Pre-1.3 saves** carry gear, XP, skills, parts and conquered aspects into a safe clearing. Earlier maps, dropped items, camp locations and partial dungeon progress are replaced by the new layout.
 
 ![The original clearing shimmers into another landscape](docs/ripple.png)
 
@@ -89,7 +101,15 @@ Use a control attack to mark the swarm, then hit the marked targets with a heavy
 | Staff | Gravity | Cataclysm |
 | Elemental blade | Seal | Spellwave |
 
-Ordinary foes award 2 XP each and have a 5% chance to drop gear, usually common. Spirit guardians grant 25 XP and two parts. Aspects grant 60 XP and three parts. Summoned enemies grant no XP or loot. Dash I costs 100 XP. Later ranks get more expensive, so plan your build as you explore.
+Each biome has five distinct regular enemies, including a local swarm creature. The same species defend its lairs, main dungeon and bosses.
+
+![Five regional rosters in order from Sunveil Wood to Petalreach](docs/creatures.png)
+
+Heavy strikes briefly stun ordinary enemies for 0.42 seconds and bosses for 0.18 seconds. Boss windups resume after a stun. Very large heavy hits have diminishing returns against bosses. Minibosses and aspects give more warning and more time between attacks.
+
+Ordinary foes award 1–2 XP each and have a 7.5% chance to drop gear, usually common. Weapons make up 55% of random finds. Fresh weapon rolls avoid your previous three weapon families. Each family has three additional designs with distinct handling, conditional perks and four named tiers. For example, Stone Choir rewards standing still, while Silverwing rewards movement.
+
+Spirit guardians grant 25 XP and two parts. Aspects grant 60 XP and three parts. Summoned enemies grant no XP or loot. Dash I costs 100 XP. Later ranks get more expensive, so plan your build as you explore.
 
 ![Judgment in the Cinder Vault](docs/vault.png)
 
@@ -121,6 +141,8 @@ godot --headless --script res://tests/run.gd
 godot --headless --script res://tests/controls.gd
 godot --headless --script res://tests/moves.gd
 godot --headless --script res://tests/edges.gd
+godot --headless --script res://tests/playtest.gd
+godot --headless --script res://tests/regioncombat.gd
 godot --headless --script res://tests/balance.gd
 godot --headless --script res://tests/traversal.gd
 godot --headless --script res://tests/traversal.gd -- --match

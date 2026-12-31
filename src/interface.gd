@@ -54,6 +54,8 @@ func button(g,r,label,primary=false):
 		for side in [-1,1]: diamond(g,r.get_center()+Vector2((r.size.x/2-24)*side,0),5,INK)
 
 func menu_options(g):
+	if g.lab.enabled and g.mode in ["won","dead","title"]: return ["Playtest selector","Field guide","Settings"]
+	if g.lab.enabled and g.mode=="pause": return ["Resume","Field guide","Settings","Sound   ·   "+("Off" if g.sound.muted else "On"),"Playtest selector"]
 	match g.mode:
 		"dead","won": return ["Dream again","Return to title"]
 		"pause": return ["Resume","Field guide","Settings","Sound   ·   "+("Off" if g.sound.muted else "On"),"Save & return to title"]
@@ -98,6 +100,7 @@ func input(g,key,click):
 		if (click and menu_rect(g,i).has_point(g.mouse)) or (i==0 and key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]):
 			g.sound.play("click")
 			match labels[i]:
+				"Playtest selector": g.mode = "lab"
 				"Continue": g.resume_game()
 				"Resume": g.mode = "play"
 				"New dream":
@@ -158,6 +161,7 @@ func pause(g):
 	txt(g,"Dream paused",417,181,32,GOLD,446,true)
 	var labels = menu_options(g)
 	for i in labels.size(): button(g,menu_rect(g,i),labels[i],i==0)
+	if g.lab.enabled: button(g,g.lab.OPEN,"F2   Select level")
 	txt(g,"Esc  Resume     ·     F11  Fullscreen",417,558,16,MUTED,446)
 
 func backdrop(g,title):

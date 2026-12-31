@@ -5,7 +5,8 @@ const SPIRITS = ["briar stag","thorn widow","gilt knight","bell warden","moss qu
 	"lantern eel","cinder ram","forge heart","prism owl","glass serpent"]
 
 # Health, speed, damage, vulnerability, resistance. One set of rules for all hits.
-const FOES = {
+const Bestiary = preload("res://src/bestiary.gd")
+var FOES = {
 	"hare":[10,83,0,"",""], "mite":[32,74,9,"slash","lightning"],
 	"slime":[54,47,12,"frost","blunt"],"wolf":[63,86,15,"pierce","frost"],
 	"beetle":[79,56,17,"blunt","slash"],"wisp":[42,58,12,"lightning","pierce"],
@@ -18,18 +19,17 @@ const FOES = {
 	"prism owl":[354,81,18,"lightning","frost"],"glass serpent":[374,78,20,"blunt","pierce"],
 	"isolation":[720,58,24,"lightning","frost"],"failure":[865,54,28,"blunt","pierce"],
 	"loss":[680,70,22,"fire","lightning"],"judgment":[800,63,26,"frost","fire"],
-	"unknown":[755,62,24,"pierce","blunt"],"fear":[2580,82,29,"slash","fire"]
+	"unknown":[755,62,24,"pierce","blunt"],"fear":[2800,82,29,"slash","fire"]
 }
-const PACKS = [["mite","wolf","slime","beetle"],["bat","shade","beetle","mite"],["slime","wisp","mite","bat"],["imp","beetle","bat","wolf"],["wisp","shade","wolf","slime"]]
-const WAVES = {
-	"briar stag":["mite","wolf"],"thorn widow":["mite","mite","beetle"],
-	"gilt knight":["beetle","bat"],"bell warden":["shade","mite"],
-	"moss queen":["slime","mite"],"lantern eel":["wisp","bat"],
-	"cinder ram":["wolf","bat"],"forge heart":["imp","mite"],
-	"prism owl":["wisp","mite"],"glass serpent":["shade","bat"],
-	"isolation":["mite","shade","mite","wolf"],"failure":["beetle","mite","mite","slime"],
-	"loss":["bat","wisp","bat","bat"],"judgment":["wolf","mite","imp","mite"],
-	"unknown":["shade","bat","wisp","mite"],"fear":["shade","bat","wolf","mite","imp"]}
+const PACKS = Bestiary.PACKS
+var veterans = {}
+
+func _init():
+	FOES.merge(Bestiary.DATA)
+	for group in PACKS:
+		veterans[group[1]] = true
+		veterans[group[3]] = true
+
 const PATTERNS = {
 	"briar stag":["rush","fan","rush","quake"],
 	"thorn widow":["bind","fan","bind","vanish"],
@@ -49,7 +49,7 @@ const PATTERNS = {
 	"fear":["rush","fan","vanish","bind","quake","ring"]}
 const FOE_XP = 2
 const ASPECT_XP = 60
-const DROP_CHANCE = 0.05
+const DROP_CHANCE = 0.075
 const WEAPONS = {
 	"sword":["slash",0.34,49,1.08,90],"axe":["chop",0.48,53,1.47,124],
 	"hammer":["hammer",0.62,43,1.14,210],"spear":["thrust",0.36,77,0.42,90],
@@ -92,16 +92,15 @@ func populate(g):
 	clear_fx()
 	var i = 0
 	for center in g.world.spawns:
-		var count = g.rng.randi_range(5,7)+(g.depth if g.depth<=g.FLOORS else 1)
+		var count = g.rng.randi_range(7,9)+(g.depth if g.depth<=g.FLOORS else 1)
 		var group = PACKS[g.region]
 		for j in count:
-			var p = center + Vector2.from_angle(j*2.4)*(11+4.2*j)
+			var p = center + Vector2.from_angle(j*2.4)*(11+3.5*j)
 			if g.world.blocked(p,6) or p.distance_to(g.pos)<151:
 				p = center
-			# Each brood has a pair of specialist guards and a lighter swarm.
-			var kind = group[(i+j)%4] if j<2 else group[i%4]
-			if j>=2 and kind not in ["bat","mite"]:
-				kind = "bat" if "bat" in group and j%2 else "mite"
+			# Local swarms support a rotating pair of regional specialists.
+			var kind = group[1+(i+j)%4] if j<2 else group[0]
+			if j==2 and i%2==0: kind = group[1+i%3]
 			spawn(g,kind,p)
 		if not g.below:
 			spawn(g,"hare",center)
@@ -248,7 +247,7 @@ func strike(g):
 			g.fx.arc(g.pos,g.look,70,2.15,g.MINT)
 			g.sound.play("swing")
 		"slam":
-			area(g,g.pos,85,0.86,49*power,"blunt",275,"slam")
+			area(g,g.pos,85,0.86,(item.damage*2.0+8)*power,"blunt",275,"slam")
 			g.fx.slam(g)
 			g.fx.arc(g.pos,g.look,77,0.85,g.GOLD)
 			impact(g,4)
@@ -397,7 +396,21 @@ func hit(g,e,damage,element,push,move):
 				count += 1
 				if count>=2: break
 	var crit = g.rng.randf()<g.stats.crit
-	var dealt = maxi(1,roundi(damage*multiplier*(1.65 if crit else 1.0)))
+	multiplier *= g.kit.perk_multiplier(g,e,move,crit,label)
+	var total = damage*multiplier*(1.65 if crit else 1.0)
+	if move=="slam" or moves.FINISH.has(move):
+		# Heavy hits buy a short opening. Boss windups pause, never reset.
+		total *= 0.70 if e.boss else 0.81
+		if e.boss:
+			var knee = e.max*0.14
+			if total>knee:
+				var excess = total-knee
+				total = knee+excess/(1.0+excess/(e.max*0.11))
+		else:
+			e.wind = 0
+		e.stagger = maxf(e.stagger,0.18 if e.boss else 0.42)
+		e.daze = 0.18 if e.boss else 0.42
+	var dealt = maxi(1,roundi(total))
 	e.hp -= dealt
 	e.flash = 0.115
 	e.v += push*(0.23 if e.boss else 1.0)
@@ -420,6 +433,9 @@ func hit(g,e,damage,element,push,move):
 		g.shake = maxf(g.shake,1.1)
 	if e.hp<=0:
 		kill(g,e)
+
+func xp_for(kind):
+	return FOE_XP if veterans.has(kind) else 1
 
 func kill(g,e):
 	g.kills += 1
@@ -454,7 +470,7 @@ func kill(g,e):
 		return
 	if e.get("summoned",false): return
 	g.kit.gather(g,e.kind,true)
-	g.kit.xp += FOE_XP
+	g.kit.xp += xp_for(e.kind)
 	if g.rng.randf()<DROP_CHANCE: loot(g,e.pos,false)
 	if g.rng.randf()<0.095: heal(g,5)
 
@@ -558,7 +574,8 @@ func wave(g,boss):
 	var spirit = boss.kind in SPIRITS
 	var cap = 4 if spirit else (10 if final else 7)
 	var count = mini(cap-living,(2 if spirit else (5 if final else 3))+int(boss.enraged))
-	var group = WAVES[boss.kind]
+	var locals = PACKS[g.region]
+	var group = [locals[0],locals[1+boss.wave%4],locals[0],locals[1+(boss.wave+1)%3]]
 	var angle = boss.phase+boss.wave*2.4
 	for i in count:
 		for attempt in 8:
@@ -577,6 +594,9 @@ func wave(g,boss):
 			recruit.stagger = 0.42
 			g.fx.ring(p,16,g.RED)
 			break
+	# Give fresh summons time to arrive before the next boss tell.
+	if count>0:
+		boss.cool = maxf(boss.cool,0.30 if final else 0.54)
 	boss.wave += 1
 	boss.wave_in = (6.0 if final else 7.0)-(1.35 if boss.enraged else 0.0)
 
@@ -606,7 +626,7 @@ func enemy(g,e,dt,awake):
 			g.say(e.kind.capitalize()+" closes in. Dash through the red.",g.RED)
 			g.sound.play("fall")
 			g.fx.ring(e.pos,91,g.RED)
-		if e.wave_in<=0: wave(g,e)
+		if e.wave_in<=0 and e.wind<=0 and e.recover<=0: wave(g,e)
 	if e.burn>0 and int(e.burn*3)!=int((e.burn-dt)*3):
 		e.hp -= 3
 		g.fx.burst(e.pos, COLORS.fire,3,32)
@@ -614,6 +634,7 @@ func enemy(g,e,dt,awake):
 			kill(g,e)
 			return
 	# Previously saved enemies do not yet have a snare timer.
+	if e.has("daze"): e.daze -= dt
 	e.snare = e.get("snare",0.0)-dt
 	for timer in ["flash","stagger","freeze","bunch","burn","shock","cool","recover"]:
 		e[timer] -= dt
@@ -631,18 +652,20 @@ func enemy(g,e,dt,awake):
 	var speed = data[1]*(1.0+g.aspects.size()*0.032)
 	if e.snare>0: speed *= 0.62 if e.boss else 0.22
 	if e.boss and e.enraged: speed *= 1.18
-	var ranged = e.kind in ["imp","wisp"]
+	var role = Bestiary.role(e.kind)
+	var ranged = role in ["imp","wisp"]
 	var reach = 149 if ranged else (161 if e.boss else 19)
-	if e.kind=="wolf" and e.step%2==0: reach = 94
-	if e.kind=="beetle" and e.step%2==0: reach = 111
-	if e.kind=="shade" and e.step%3==0: reach = 119
-	if e.kind=="slime" and e.step%2==0: reach = 73
-	if e.kind=="bat" and e.step%3==0: reach = 70
-	if e.kind=="bat" and dist>72:
+	if role=="wolf" and e.step%2==0: reach = 94
+	if role=="beetle" and e.step%2==0: reach = 111
+	if role=="shade" and e.step%3==0: reach = 119
+	if role=="slime" and e.step%2==0: reach = 73
+	if role=="bat" and e.step%3==0: reach = 70
+	if role=="bat" and dist>72:
 		dir = dir.rotated(sin(g.t*6+e.phase)*0.67)
 		speed *= 1.12
-	if e.kind=="mite" and dist>35:
+	if role=="mite" and dist>35:
 		dir = dir.rotated(0.41 if e.phase>PI else -0.41)
+	if not e.boss: dir = Bestiary.steer(g,e,dir,dist)
 	if dist<=reach and e.cool<=0 and clear_line(g,e.pos,g.pos):
 		telegraph(g,e)
 		return
@@ -662,36 +685,37 @@ func enemy(g,e,dt,awake):
 	e.pos = next
 
 func telegraph(g,e):
+	var role = Bestiary.role(e.kind)
 	e.step += 1
 	e.target = g.pos
 	e.duration = 0.29
 	e.attack = "bite"
 	e.reach = 24
-	if (e.kind in ["wolf","beetle"] and e.step%2==1) or (e.kind=="bat" and e.step%3==1):
-		e.duration = {"wolf":0.44,"beetle":0.65,"bat":0.38}[e.kind]
+	if (role in ["wolf","beetle"] and e.step%2==1) or (role=="bat" and e.step%3==1):
+		e.duration = {"wolf":0.44,"beetle":0.65,"bat":0.38}[role]
 		e.attack = "pounce"
-		e.target += e.dir*(33 if e.kind=="beetle" else 8)
-	elif e.kind=="slime" and e.step%2==1:
+		e.target += e.dir*(33 if role=="beetle" else 8)
+	elif role=="slime" and e.step%2==1:
 		e.duration = 0.55
 		e.attack = "ring"
 		e.reach = 25
-	elif e.kind=="shade" and e.step%3==1:
+	elif role=="shade" and e.step%3==1:
 		e.duration = 0.53
 		e.attack = "vanish"
 		e.reach = 19
 		var behind = g.pos+e.dir*12
 		if not g.world.blocked(behind,6): e.target = behind
-	elif e.kind=="wisp":
+	elif role=="wisp":
 		e.duration = 0.67
 		e.attack = "bind"
 		e.reach = 25
-	elif e.kind=="imp":
+	elif role=="imp":
 		e.duration = 0.56
 		e.attack = "fan" if e.step%2==1 else "spit"
 	if e.boss:
 		var list = PATTERNS[e.kind]
 		e.attack = list[(e.step-1)%list.size()]
-		e.duration = (0.57 if e.kind=="fear" else 0.67)-(0.07 if e.enraged else 0.0)
+		e.duration = (0.60 if e.kind=="fear" else 0.75)-(0.07 if e.enraged else 0.0)
 		e.reach = 65 if e.attack=="quake" else 43
 		if e.attack=="quake" and e.pos.distance_to(e.target)>65:
 			e.attack = "bind"
@@ -700,6 +724,8 @@ func telegraph(g,e):
 			e.attack = "bind"
 		if e.attack=="rush":
 			e.target += e.dir*26
+	else:
+		Bestiary.telegraph(g,e)
 	e.wind = e.duration
 
 func unleash(g,e):
@@ -707,13 +733,15 @@ func unleash(g,e):
 	var from = e.pos
 	var red = g.RED
 	e.recover = 0.18
-	e.cool = 1.48 if e.kind in ["wisp","imp"] else 0.85
+	var role = Bestiary.role(e.kind)
+	e.cool = 1.48 if role in ["wisp","imp"] else 0.85
 	if e.boss:
-		e.cool = (0.59 if e.kind=="fear" else 0.73)-(0.17 if e.enraged else 0.0)
-		e.recover = 0.33
+		e.cool = (0.62 if e.kind=="fear" else 0.85)-(0.17 if e.enraged else 0.0)
+		e.recover = 0.39
 		if e.enraged: damage *= 1.16
 		g.sound.play("axe")
 		if e.kind in SPIRITS and lair.cast(g,e,damage): return
+	elif Bestiary.unleash(g,e,damage): return
 	match e.attack:
 		"bite","quake":
 			if g.pos.distance_to(from)<=e.reach:
@@ -739,15 +767,15 @@ func unleash(g,e):
 			else: g.fx.burst(e.pos,Color("e4d3b5"),7,38)
 		"bind":
 			g.fx.ring(e.target,e.reach,red)
-			if e.kind=="wisp": g.fx.bolt(from,e.target)
+			if role=="wisp": g.fx.bolt(from,e.target)
 			if g.pos.distance_to(e.target)<e.reach and g.invulnerable<=0:
 				harm(g,damage,e.dir)
 				g.drift = -e.dir*165
 		_:
 			var n = 7 if e.attack=="ring" else (3 if e.attack=="fan" else 1)
-			if e.boss: n = (13 if e.attack=="ring" else 5)+(2 if e.enraged else 0)
-			var speed = (144 if e.boss else 124) if n>1 else 158
-			if e.kind=="slime": speed = 96
+			if e.boss: n = (11 if e.attack=="ring" else 5)+(2 if e.enraged else 0)
+			var speed = (137 if e.boss else 124) if n>1 else 158
+			if role=="slime": speed = 96
 			for i in n:
 				var angle = (i-(n-1)*0.5)*(TAU/n if e.attack=="ring" else 0.24)
 				shoot(g,from,e.dir.rotated(angle)*speed,damage*0.86,"fire","orb",true)

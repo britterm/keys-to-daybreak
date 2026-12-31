@@ -21,6 +21,7 @@ const RED = Color("ff796b")
 const SCREEN = Vector2(1280,720)
 const HALF = Vector2(320,180)
 var world = preload("res://src/vision.gd").new()
+var lab = preload("res://src/playtest.gd").new()
 var options = preload("res://src/options.gd").new()
 var scenes = preload("res://src/interludes.gd").new()
 var wards = []
@@ -106,8 +107,9 @@ func _ready():
 	title_font.base_font = preload("res://assets/fonts/Cinzel.ttf")
 	title_font.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"):800}
 	sound.setup(self)
-	available = FileAccess.file_exists(save_path)
-	if not available and not testing:
+	if not testing: lab.setup(self)
+	available = not lab.enabled and FileAccess.file_exists(save_path)
+	if not available and not testing and not lab.enabled:
 		find_previous_run()
 	veil.name = "DreamWave"
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -156,6 +158,7 @@ func lair():
 	return below and depth>FLOORS
 
 func spirit_index():
+	if lab.enabled and lab.override>=0: return lab.override
 	# Two residents of this biome and a visitor from another landscape.
 	if depth==6: return ((region+2)%5)*2+(region%2)
 	return region*2+clampi(depth-4,0,1)
@@ -211,6 +214,7 @@ func travel(index, underground, level=1):
 	below = underground
 	depth = level if below else 0
 	land_seed = rng.randi()
+	world.legacy_layout = false
 	world.build(region,below,land_seed,depth,entrances)
 	rested = false
 	camp = null
@@ -303,7 +307,7 @@ func snapshot():
 		var prop = world.props[i]
 		health.append(prop.hp)
 		if prop.get("opened",false): opened.append(i)
-	return {"depth":depth,"entrances":entrances.duplicate(),"discovered":discovered.duplicate(),
+	return {"legacy_layout":world.legacy_layout,"depth":depth,"entrances":entrances.duplicate(),"discovered":discovered.duplicate(),
 		"region":region,"below":below,"seed":land_seed,"pos":pos,"hp_props":health,"opened":opened,
 		"enemies":enemies.duplicate(true),"drops":drops.duplicate(true),"camp":camp,
 		"rested":rested,"target":guide_target,"called":called}
@@ -316,6 +320,7 @@ func restore(data):
 	discovered = data.discovered
 	land_seed = data.seed
 	pos = data.pos
+	world.legacy_layout = data.get("legacy_layout",true)
 	world.build(region,below,land_seed,depth,entrances)
 	for i in mini(world.props.size(),data.hp_props.size()):
 		world.props[i].hp = data.hp_props[i]
@@ -334,7 +339,7 @@ func restore(data):
 	reset_scene()
 
 func save_game():
-	if testing or mode in ["dead","dying","won","title","returning","office","note"]:
+	if testing or lab.enabled or mode in ["dead","dying","won","title","returning","office","note"]:
 		return
 	var file = FileAccess.open(save_path+".tmp",FileAccess.WRITE)
 	if file:
@@ -351,6 +356,7 @@ func save_game():
 	save_clock = 0
 
 func resume_game():
+	if lab.enabled: return
 	var file = FileAccess.open(old_save if old_save!="" else save_path,FileAccess.READ)
 	if not file:
 		return
@@ -392,7 +398,7 @@ func finish(win):
 		pain = 0.5
 		fx.burst(pos+Vector2.UP*9,RED,23,64)
 	available = false
-	if not testing and FileAccess.file_exists(save_path):
+	if not testing and not lab.enabled and FileAccess.file_exists(save_path):
 		DirAccess.remove_absolute(save_path)
 	held_attack = false
 	sound.theme("wayfarer" if win else "drift")
@@ -572,6 +578,7 @@ func ground_target():
 	return mouse*0.5-fx.offset
 
 func _input(event):
+	if lab.enabled and lab.input(self,event): return
 	if mode in ["returning","revealing","dying"]: return
 	if event is InputEventMouseMotion:
 		controls.move(self,event)
@@ -772,6 +779,10 @@ func tick(dt):
 		save_game()
 
 func _draw():
+	if mode=="lab":
+		lab.draw(self)
+		controls.draw(self)
+		return
 	if mode in ["office","note"]:
 		scenes.office(self)
 		if mode=="note": controls.draw(self)

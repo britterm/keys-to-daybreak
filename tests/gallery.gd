@@ -21,6 +21,20 @@ func run():
 	game.mouse = game.SCREEN*0.5
 	game.available = false
 	await snap("title")
+	game.lab.enabled = true
+	game.mode = "lab"
+	await snap("selector")
+	game.lab.launch(game)
+	for i in 17: game.tick(0.016)
+	await snap("labfight")
+	game.lab.enabled = false
+	game.aspects.clear()
+	game.journey = [0,1,2,3,4,0]
+	game.kit.reset()
+	game.stats = game.kit.stats()
+	game.hp = 100
+	game.run_time = 0
+	game.mode = "title"
 	game.prior = "title"
 	game.mode = "settings"
 	await snap("options13")
@@ -92,6 +106,9 @@ func run():
 	game.cam = game.camera_target()
 	game.refresh()
 	await snap("threshold")
+	game.world.doors[0].cleared = true
+	await snap("purified")
+	game.world.doors[0].cleared = false
 	game.mode = "map"
 	await snap("seen")
 	game.mode = "play"
@@ -161,4 +178,6 @@ func run():
 	game.scenes.collapse(game,1.5)
 	game.death_time=1
 	await snap("lost")
+	game.free()
+	await process_frame
 	quit()

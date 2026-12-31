@@ -186,6 +186,11 @@ func _slot(c:CanvasItem, art, rect:Rect2, item:Dictionary, chosen:bool, empty_ki
 		art.icon(c,rect.get_center(),item,2.0)
 		if item.tier > 0:
 			c.draw_rect(Rect2(rect.position.x+4,rect.end.y-5,rect.size.x-8,2),tone)
+		if item.slot=="weapon" and item.element in Catalog.ELEMENTS:
+			var badge := rect.position+Vector2(13,rect.size.y-14)
+			var mark:String = {"fire":"flame","frost":"nova","lightning":"blink"}[item.element]
+			_gem(c,badge,INK,11)
+			Glyphs.draw(c,mark,badge,Catalog.MAGIC_COLOR[item.element],1)
 		if item.level:
 			var label = Rect2(rect.end.x-30,rect.position.y+1,28,19)
 			c.draw_rect(label,INK)
@@ -194,6 +199,8 @@ func _slot(c:CanvasItem, art, rect:Rect2, item:Dictionary, chosen:bool, empty_ki
 			var info = "%s   /   %s %s" % [item.name,Catalog.TIERS[item.tier],_kind(item)]
 			if item.slot == "weapon":
 				info += "   /   %d %s" % [item.damage,item.element]
+				if item.has("perk"):
+					info += "   /   " + Catalog.Arsenal.describe(item)
 			_hover_text = info
 			_hover_color = tone
 
@@ -277,18 +284,15 @@ func _properties(c:CanvasItem, item:Dictionary, worn:Dictionary, preview:bool) -
 		if not values.has(stat):
 			keys.append(stat)
 	var comparison:bool = not before.is_empty()
-	if item.slot == "weapon" and keys.size() < 3:
-		var tip:String = Catalog.TIPS[item.element if item.kind in ["staff","blade"] else item.kind]
-		_text(c,Rect2(846,298,348,28),tip,SOFT,16)
+	var step := mini(30,floori(94.0/keys.size()))
 	for i in range(keys.size()):
 		var stat = keys[i]
 		var name:String = item.element.capitalize()+" damage" if stat == "damage" else Catalog.LABELS[stat]
 		var value:float = values.get(stat,0.0)
-		var step = mini(30,floori(94.0/keys.size()))
 		var row = 236+i*step
-		var size = mini(18,step-3)
+		var size = mini(18,step-2)
 		_text(c,Rect2(846,row,157,step),name,SOFT,size)
-		_text(c,Rect2(1010,row,85,step),_stat_string(stat,value),IVORY,size,RIGHT)
+		_text(c,Rect2(1010,row,85,step),_stat_string(stat,value),RED if value<0 else IVORY,size,RIGHT)
 		if comparison:
 			var diff:float = value-before.get(stat,0.0)
 			if absf(diff) > 0.0001:
@@ -296,6 +300,25 @@ func _properties(c:CanvasItem, item:Dictionary, worn:Dictionary, preview:bool) -
 				_text(c,Rect2(1100,row,94,step),prefix + _stat_string(stat,absf(diff)),MINT if diff>0 else RED,size,RIGHT)
 			else:
 				_text(c,Rect2(1100,row,94,step),"—",DIM,size,RIGHT)
+
+
+func _weapon_comparison(c:CanvasItem,item:Dictionary,worn:Dictionary,comparison:String,preview:bool) -> void:
+	var note:String = Catalog.TIPS[item.element if item.element in Catalog.ELEMENTS else item.kind]
+	if item.has("perk"):
+		note = Catalog.Arsenal.describe(item)
+	var tone:Color = Catalog.MAGIC_COLOR.get(item.element,item.color)
+	_gem(c,Vector2(853,345),tone,5)
+	_text(c,Rect2(867,333,327,24),note,MINT if item.has("perk") else IVORY,17)
+	if not worn.is_empty() and not preview:
+		comparison += "   ·   " + worn.element.capitalize()
+	_text(c,Rect2(846,356,348,24),comparison,GOLD if preview else SOFT,16)
+	if not preview and worn.has("perk") and item.get("perk","")!=worn.perk:
+		_text(c,Rect2(846,379,348,24),"Lose   "+Catalog.Arsenal.describe(worn),RED,15)
+	else:
+		_text(c,Rect2(846,379,212,24),"Improvement",DIM,15)
+		for i in 3:
+			var filled = item.level > i or (preview and item.level==i)
+			_gem(c,Vector2(1110+i*36,391),GOLD if filled else EDGE,6)
 
 
 func _item_detail(c:CanvasItem, kit, art, rects:Dictionary) -> void:
@@ -332,11 +355,14 @@ func _item_detail(c:CanvasItem, kit, art, rects:Dictionary) -> void:
 		comparison = "Empty slot" if worn.is_empty() else "Compared with " + worn.name
 		if worn.get("level",0):
 			comparison += " +%d" % worn.level
-	_text(c,Rect2(846,336,348,26),comparison,GOLD if preview else SOFT,16)
+	if item.slot=="weapon":
+		_weapon_comparison(c,item,worn,comparison,preview)
+	else:
+		_text(c,Rect2(846,336,348,26),comparison,GOLD if preview else SOFT,16)
 	if rects.has("ring1"):
 		for id in ["ring1","ring2"]:
 			_button(c,rects[id],"Ring I" if id=="ring1" else "Ring II",MINT,true,kit.ring_target==id,16)
-	else:
+	elif item.slot!="weapon":
 		var line := "Improvement"
 		_text(c,Rect2(846,366,212,30),line,DIM,16)
 		for i in range(3):

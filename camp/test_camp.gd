@@ -11,6 +11,8 @@ var failures := 0
 # A small game stand-in keeps the inventory tests independent of rendering.
 class Traveler:
 	var stats:Dictionary
+	var kit
+	var motion := Vector2.ZERO
 	var hp := 18.0
 	var rng := RandomNumberGenerator.new()
 	var pos := Vector2.ZERO
@@ -33,6 +35,7 @@ func _initialize() -> void:
 	_test_rings()
 	_test_tree()
 	_test_loot()
+	_test_arsenal()
 	_test_bandages()
 	_test_supplies()
 	_test_buffs()
@@ -159,21 +162,68 @@ func _test_tree() -> void:
 
 
 func _test_loot() -> void:
+	kit.reset()
 	var rng = RandomNumberGenerator.new()
 	rng.seed = 39472
 	var categories = {}
 	var names = {}
+	var count := 0
+	var history = ["sword","bow","staff"]
 	for i in range(3200):
 		var rare := i%5==0
 		var item = kit.loot(rng,i%6,rare)
 		_check(not rare or item.tier>=2,"Guaranteed rare loot")
 		if item.slot=="weapon":
 			_check(item.damage>0 and item.element!="","Usable weapon")
+			_check(item.kind not in history,"Avoid last three weapon families")
+			history.append(item.kind)
+			history.pop_front()
+			count += 1
 			categories[item.kind] = true
 		else:
 			_check(not Catalog.bonuses(item).is_empty(),"Useful armor or ring")
 		names[item.name] = true
-	_check(categories.size()==9 and names.size()>=120,"Weapon and item variety")
+	_check(categories.size()==9 and names.size()>=205,"Weapon and item variety")
+	_check(count>=1600 and count<=1920,"Roughly 55 percent of gear is weapons")
+	kit.unpack(kit.pack())
+	_check(kit.recent_weapons==history,"Find history survives reload")
+
+
+func _test_arsenal() -> void:
+	kit.reset()
+	var g := Traveler.new()
+	g.kit = kit
+	var enemy := {"hp":60,"max":100,"pos":Vector2(70,0)}
+	_check(kit.perk_multiplier(g,enemy,"attack",true,"Combo")==1.0,"No perk on classic weapons")
+	var names := {}
+	for family in Catalog.WEAPONS:
+		for line in 3:
+			for tier in 4:
+				var weapon = Catalog.variant(family,tier,line)
+				kit.gear.weapon = weapon
+				var before = Catalog.bonuses(weapon)
+				var upgraded = Catalog.bonuses(weapon,1)
+				for stat in before:
+					_check(upgraded[stat]>=before[stat],"No new penalties after an upgrade")
+				_check(weapon.name not in names and weapon.damage>0,"Unique named weapon")
+				names[weapon.name] = true
+				_check(weapon.element in ["slash","pierce","blunt","fire","frost","lightning"],"Supported damage type")
+				g.stats = kit.stats()
+				_check(g.stats.speed>0.85 and g.stats.haste>0.80,"Usable handling")
+				_check(Catalog.Arsenal.describe(weapon).length()>10,"Descriptive perk")
+				var perk = weapon.perk
+				enemy.hp = 10 if perk=="execute" else (100 if perk=="first" else 60)
+				enemy.pos.x = 35 if perk=="close" else (110 if perk=="far" else 70)
+				g.motion = Vector2.RIGHT if perk=="stride" else Vector2.ZERO
+				g.hp = 10 if perk=="blood" else g.stats.hp
+				var factor:float = kit.perk_multiplier(g,enemy,"attack",perk=="critical","Shatter" if perk=="combo" else "")
+				_check(factor>1.0 and factor<1.5,"Conditional perk activates")
+				enemy.hp = 60
+				enemy.pos.x = 70
+				g.motion = Vector2.RIGHT if perk=="still" else Vector2.ZERO
+				g.hp = g.stats.hp
+				_check(kit.perk_multiplier(g,enemy,"attack",false,"")==1.0,"Conditional perk deactivates")
+	_check(names.size()==108,"Three lines at four tiers per family")
 
 
 func _test_bandages() -> void:

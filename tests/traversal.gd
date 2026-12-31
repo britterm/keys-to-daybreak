@@ -111,7 +111,7 @@ func traverse():
 	for obj in g.world.props:
 		if obj.kind in ["bush","tree","rock"]:
 			g.fight.break_prop(g,obj,160)
-			if g.kit.make("camp") and g.kit.camps>=3: break
+			if g.kit.make("camp") and g.kit.camps>=6: break
 	g.rng.state = rolls
 	g.pos = g.world.doors[0].pos
 	g.interact()
@@ -120,7 +120,7 @@ func traverse():
 		if not g.below or g.depth!=depth: return false
 		var gate = 1
 		var start = frame
-		while g.mode=="play" and frame-start<5400:
+		while g.mode=="play" and frame-start<8100:
 			var goal = g.world.route[gate]
 			if g.pos.distance_to(goal)<24:
 				if gate<g.world.route.size()-1: gate += 1

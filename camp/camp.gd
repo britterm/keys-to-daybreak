@@ -10,6 +10,7 @@ const BANDAGE_CD := 6.0
 
 var gear:Dictionary = {}
 var bag:Array = []
+var recent_weapons:Array = []
 var xp:int = 0
 var parts:int = 0
 var ranks:Dictionary = {}
@@ -42,6 +43,7 @@ func reset() -> void:
 	for slot in Catalog.GARMENTS:
 		gear[slot] = Catalog.garment(slot, 0, 0)
 	bag = [Catalog.weapon("bow", 0), Catalog.weapon("staff", 0, "fire")]
+	recent_weapons = ["sword","bow","staff"]
 	xp = 0
 	parts = 0
 	ranks = {}
@@ -54,7 +56,7 @@ func reset() -> void:
 func pack() -> Dictionary:
 	return {"gear":gear, "bag":bag, "xp":xp, "parts":parts, "ranks":ranks, "camps":camps,
 		"bandages":bandages, "bandage_cd":bandage_cd, "materials":materials,
-		"stock":stock, "buffs":buffs}.duplicate(true)
+		"stock":stock, "buffs":buffs, "recent_weapons":recent_weapons}.duplicate(true)
 
 
 func _unpack_supplies(data:Dictionary) -> void:
@@ -75,6 +77,7 @@ func _unpack_supplies(data:Dictionary) -> void:
 func unpack(data:Dictionary) -> void:
 	gear = data.gear.duplicate(true)
 	bag = data.bag.duplicate(true)
+	recent_weapons = data.get("recent_weapons",[]).duplicate()
 	xp = data.xp
 	parts = data.parts
 	ranks = data.ranks.duplicate()
@@ -184,7 +187,16 @@ func buff_label() -> String:
 
 
 func loot(rng:RandomNumberGenerator, level:int, rare:bool) -> Dictionary:
-	return Catalog.loot(rng, level, rare)
+	var item = Catalog.loot(rng,level,rare,recent_weapons)
+	if item.slot=="weapon":
+		recent_weapons.append(item.kind)
+		if recent_weapons.size()>3:
+			recent_weapons.pop_front()
+	return item
+
+
+func perk_multiplier(g,e,_move:String,critical:bool,combo:String) -> float:
+	return Catalog.Arsenal.multiplier(g,e,critical,combo)
 
 
 func take(item:Dictionary) -> bool:

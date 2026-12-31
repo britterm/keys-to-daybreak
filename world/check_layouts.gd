@@ -10,6 +10,7 @@ var minimum = 9999
 var maximum = 0
 
 func _initialize():
+	_legacy_snapshots()
 	for region in range(5):
 		for id in [region,5,6,7]:
 			var kind = WORLD.FACADES[id]
@@ -40,6 +41,21 @@ func _initialize():
 		print("All %d layouts passed. Surface packs %d to %d."%[layouts,minimum,maximum])
 	quit(1 if errors else 0)
 
+func _legacy_snapshots():
+	# Captured with v1.3. The final prop is the chest. Its index, covering
+	# object and location must still match the old save's opened and HP lists.
+	var expected = [
+		[47,1,160,597], [45,8,749,399], [71,24,736,650],
+		[40,-1,706,266], [56,-1,998,194], [30,-1,1572,314]
+	]
+	world.legacy_layout = true
+	for i in expected.size():
+		world.build(1,true,43775,i+1)
+		var chest = world.props.back()
+		var entry = expected[i]
+		_check(world.props.size()==entry[0] and chest.kind=="chest" and chest.hidden_by==entry[1] and chest.pos==Vector2(entry[2],entry[3]),"Legacy snapshot changed.")
+	world.legacy_layout = false
+
 func _verify(region: int, depth: int, map_seed: int, entrances: Array):
 	_check(not world.blocked(world.start,8),"Start overlaps terrain.")
 	var entrypoints = [world.start]
@@ -49,10 +65,11 @@ func _verify(region: int, depth: int, map_seed: int, entrances: Array):
 		_check(world.start.distance_to(p)>=(170 if depth else 193),"Enemy group in starting clearing.")
 	if depth:
 		if depth<=3:
-			_check(world.spawns.size()>=6 and world.spawns.size()<=9,"Unexpected floor pack count.")
+			_check(world.spawns.size()>=9 and world.spawns.size()<=13,"Unexpected floor pack count.")
 		else:
-			_check(world.spawns.size() in [4,5],"Unexpected lair pack count.")
+			_check(world.spawns.size() in [7,8,9],"Unexpected lair pack count.")
 			_check(world.floor_name==WORLD.LAIRS[depth-4],"Lair title.")
+		_verify_traversal()
 		_check(world.doors.is_empty(),"Surface door underground.")
 		_check(world.route.front()==world.start and world.route.back()==world.arena,"Missing dungeon route.")
 		for k in range(1,world.route.size()):
@@ -129,6 +146,31 @@ func _verify(region: int, depth: int, map_seed: int, entrances: Array):
 	for i in range(mini(positions.size(),world.props.size())):
 		var obj = world.props[i]
 		_check(positions[i]==[obj.pos,obj.kind,obj.variant,obj.get("hidden_by",-1)],"Changed prop order on reload.")
+
+func _verify_traversal():
+	# Ignore destructibles. Even with every wall decoration destroyed the
+	# fastest walk from the entrance must still visit each chamber in order.
+	var grid = AStarGrid2D.new()
+	grid.region = Rect2i(Vector2i.ZERO,world._size)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.update()
+	for y in world._size.y:
+		for x in world._size.x:
+			var tile = Vector2i(x,y)
+			if not world._open(tile): grid.set_point_solid(tile)
+	var shortest = grid.get_point_path(Vector2i(world.start/WORLD.TILE),Vector2i(world.arena/WORLD.TILE))
+	var next = 0
+	var length = 0.0
+	for i in shortest.size():
+		if i>0: length += shortest[i].distance_to(shortest[i-1])
+		if next<world.spawns.size() and shortest[i].distance_to((world.spawns[next]/WORLD.TILE).floor())<=7:
+			next+=1
+	_check(next==world.spawns.size(),"Shortcut bypassed a chamber.")
+	_check(length>=(89 if world._depth>=4 else 111),"Dungeon walk too short.")
+	var route_length = 0.0
+	for i in range(1,world.route.size()):
+		route_length+=world.route[i].distance_to(world.route[i-1])/WORLD.TILE
+	_check(length>=route_length*0.70,"Short circuit in dungeon.")
 
 func _flood() -> Dictionary:
 	var initial = Vector2i(world.start/WORLD.TILE)

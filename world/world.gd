@@ -67,6 +67,40 @@ const PLANS = [
 	]
 ]
 
+# v1.4 main routes. The atlas uses 24-pixel tiles. Every bend is a
+# chamber, with space left between parallel stretches for secret alcoves.
+const EXPANDED_PLANS = [
+	[
+		[[10,13],[25,13],[40,13],[40,28],[25,28],[25,43],[40,43],[55,43],[55,28],[70,28],[85,28]],
+		[[10,10],[10,25],[25,25],[25,40],[40,40],[40,25],[40,10],[55,10],[70,10],[70,25],[70,40],[85,40],[100,40]],
+		[[10,30],[25,30],[25,14],[40,14],[55,14],[55,30],[40,30],[40,46],[55,46],[70,46],[70,30],[85,30],[100,30]]
+	],[
+		[[10,43],[10,28],[10,13],[25,13],[40,13],[40,28],[40,43],[55,43],[70,43],[70,28],[70,13],[85,13]],
+		[[10,43],[25,43],[40,43],[40,28],[25,28],[25,13],[40,13],[55,13],[70,13],[70,28],[55,28],[55,43],[70,43],[88,43]],
+		[[10,10],[26,10],[42,10],[42,26],[26,26],[26,42],[26,58],[42,58],[58,58],[58,42],[58,26],[74,26],[90,26],[106,26]]
+	],[
+		[[10,14],[23,23],[35,12],[50,15],[57,30],[43,38],[29,41],[36,55],[52,56],[68,50],[81,40],[93,29]],
+		[[10,42],[22,30],[35,37],[49,29],[37,16],[52,10],[68,16],[76,31],[66,45],[80,53],[94,42],[102,27],[115,18]],
+		[[10,32],[22,20],[37,24],[47,11],[63,13],[72,26],[60,37],[44,42],[29,52],[45,60],[61,57],[76,50],[90,42],[102,29]]
+	],[
+		[[10,12],[24,19],[37,29],[25,40],[39,47],[54,40],[66,30],[55,18],[69,10],[83,17],[95,28],[87,41]],
+		[[10,37],[22,26],[34,14],[49,20],[59,33],[46,44],[33,54],[49,61],[65,55],[80,47],[76,30],[87,17],[104,20]],
+		[[10,33],[24,26],[36,14],[51,10],[67,14],[68,30],[52,34],[39,44],[51,57],[67,56],[82,50],[93,37],[85,22],[99,12],[114,20]]
+	],[
+		[[10,26],[22,15],[38,11],[49,23],[37,35],[24,46],[37,57],[53,52],[65,41],[65,24],[80,16],[93,27]],
+		[[10,13],[24,23],[12,36],[25,48],[41,42],[44,24],[58,13],[73,22],[62,36],[56,53],[73,57],[89,49],[91,32],[104,21],[119,30]],
+		[[10,13],[23,23],[26,40],[40,50],[53,39],[43,24],[56,13],[72,20],[75,37],[67,52],[83,59],[98,50],[90,33],[103,21],[118,29]]
+	]
+]
+const EXPANDED_LAIRS = [
+	[[10,10],[25,10],[25,25],[10,25],[10,40],[25,40],[40,40],[40,25],[56,25]],
+	[[10,14],[25,14],[40,14],[40,30],[25,30],[25,46],[40,46],[56,46],[56,30],[73,30]],
+	[[10,25],[23,14],[38,21],[51,10],[66,18],[55,32],[40,40],[54,53],[69,48],[81,39],[95,43]]
+]
+
+# The save stores props by index. Rebuild already visited v1.3 floors
+# with their exact original map, random stream and furnishing order.
+var legacy_layout = false
 var surface_names = ["Sunveil Wood","Amber Hollow","Violet Fen","Frostpine Vale","Petalreach"]
 var dungeon_names = ["Dustwood Cellars","Bellstone Catacombs","Glowcap Grotto","Cinder Vault","Prism Chasm"]
 var lair_names = LAIRS
@@ -133,6 +167,8 @@ func build(region: int, underground: bool, seed_value: int, depth: int = 0, entr
 	_size = Vector2i(92,70)
 	if underground:
 		_size = Vector2i(_plan().back()[0]+13,53)
+		if not legacy_layout:
+			for room in _plan(): _size.y = maxi(_size.y,room[1]+12)
 	bounds = Rect2(Vector2.ZERO, Vector2(_size)*TILE)
 	for row in range(_size.y): _shrubs.append([])
 	_passable.resize(_size.x*_size.y)
@@ -183,9 +219,93 @@ func _carve(at: Vector2i, w: int, h: int, roundness: float) -> void:
 				_passable[x+y*_size.x] = 1
 
 func _plan() -> Array:
+	if not legacy_layout:
+		return EXPANDED_LAIRS[_depth-4] if _depth>=4 else EXPANDED_PLANS[_region][_depth-1]
 	return LAIR_PLANS[_depth-4] if _depth>=4 else PLANS[_region][_depth-1]
 
-func _dungeon() -> void:
+func _long_dungeon() -> Array:
+	var plan = _plan()
+	var corners = []
+	var horiz = _rng.randf()>0.5
+	var vert = _rng.randf()>0.5
+	for i in plan.size():
+		var room = Vector2i(plan[i][0],plan[i][1])
+		if i>0 and i<plan.size()-1: room += Vector2i(_vec(1,1))
+		if horiz: room.x = _size.x-1-room.x
+		if vert: room.y = _size.y-1-room.y
+		route.append(_at(room))
+	var radius = [2.0,1.64,1.03,1.34,1.18][_region]
+	var rotation = _rng.randi_range(0,4)
+	for i in route.size():
+		var room = Vector2i(route[i]/TILE)
+		if i>0:
+			var last = Vector2i(route[i-1]/TILE)
+			var n = ceili(room.distance_to(last)*2)
+			# Wide halls alternate with tight necks between chambers.
+			var breadth = 3 if (i+rotation)%3==0 else 2
+			for j in n:
+				var p = Vector2(last).lerp(room,float(j)/n).round()
+				_carve(Vector2i(p),breadth,breadth,1.12)
+		if i==0 or i==route.size()-1:
+			var arena_room = i>0 and _depth>=3
+			_carve(room,9 if arena_room else 5,7 if arena_room else 4,radius)
+			continue
+		var style = (rotation+i+_depth)%5
+		var w = [5,5,5,4,5][style]
+		var h = [4,5,3,5,4][style]
+		match style:
+			0:
+				# Transept with four arms. The recesses give ranged enemies cover.
+				_carve(room,5,2,2)
+				_carve(room,2,4,2)
+			1:
+				_carve(room,5,5,1.06)
+			2:
+				# Long gallery with paired niches.
+				_carve(room,5,3,radius)
+				_carve(room,2,5,1.25)
+			3:
+				# Two adjoining chambers split by short teeth of solid wall.
+				for dy in [-2,2]: _carve(room+Vector2i(0,dy),4,3,1.02)
+			4:
+				_carve(room,w,h,radius)
+		corners.append([route[i],w,h])
+		if i%3==rotation%3:
+			_side_chamber(i,corners)
+	return corners
+
+func _side_chamber(i: int,corners: Array) -> void:
+	# Check the complete route before cutting a branch. A hidden room must
+	# never connect two different stretches of the path around a bend.
+	var p = route[i]
+	var first = _rng.randi_range(0,7)
+	for n in 8:
+		var shift = Vector2i((Vector2.from_angle((n+first)*TAU/8)*9).round())
+		var side = p+Vector2(shift*TILE)
+		if not bounds.grow(-4*TILE).has_point(side): continue
+		var clear = true
+		for j in route.size():
+			if j!=i and side.distance_squared_to(route[j])<pow((14 if j==route.size()-1 else 12)*TILE,2):
+				clear = false
+				break
+			if j>0:
+				var near = Geometry2D.get_closest_point_to_segment(side,route[j-1],route[j])
+				if side.distance_squared_to(near)<pow(8.7*TILE,2):
+					clear = false
+					break
+		if not clear: continue
+		for room in corners:
+			if room[1]==3 and side.distance_to(room[0])<9*TILE:
+				clear = false
+				break
+		if not clear: continue
+		for step in 10:
+			_carve(Vector2i(p.lerp(side,step/10.0)/TILE),1,1,2)
+		_carve(Vector2i(side/TILE),3,3,1.3)
+		corners.append([side,3,3])
+		return
+
+func _legacy_dungeon() -> Array:
 	var plan = _plan()
 	var corners = []
 	var horiz = _rng.randf() > 0.5
@@ -220,6 +340,10 @@ func _dungeon() -> void:
 		if i>0 and i<plan.size()-1: corners.append([_at(room),w,h])
 		route.append(_at(room))
 		last = room
+	return corners
+
+func _dungeon() -> void:
+	var corners = _legacy_dungeon() if legacy_layout else _long_dungeon()
 	start = route.front()
 	arena = route.back()
 	for i in range(1,route.size()-1):
@@ -889,19 +1013,63 @@ func weather(c: CanvasItem,view: Rect2,t: float) -> void:
 			for side in [-1,1]:
 				c.draw_rect(Rect2(at+Vector2(side*(flap+1)-flap,-1),Vector2(flap+1,3)),wing)
 				c.draw_rect(Rect2(at+Vector2(side,2),Vector2(1,1)),Color("fff3ca"))
-	# Wisps rise only from real passages. Keep the center open for the traveler.
+	# The corruption curls around each uncleared opening. The same wind
+	# lifts clean sparks from the stones after its guardian falls.
 	for door in doors:
-		if not view.grow(55).has_point(door.pos): continue
-		var cleared = door.get("cleared",false)
-		var color = Color("67e2c4") if cleared else DUST[_region]
+		if not view.grow(121).has_point(door.pos): continue
 		var p = door.pos+Vector2(0,-8)
-		_light(c,p,2 if cleared else _region,60,0.55+0.12*sin(t*4))
-		for i in 11:
-			var phase = fposmod(t*0.51+i*0.18,1.0)
-			var dx = cos(phase*5+i*2.11)*(15-8*phase)
-			var at = p+Vector2(dx,10-42*phase).round()
-			var col = Color(color.lightened(0.23),sin(phase*PI))
+		if not door.get("cleared",false):
+			_tendrils(c,p,t)
+			continue
+		var pulse = 0.8+sin(t*2.7)*0.15
+		_light(c,p-Vector2(0,23),2,127,pulse)
+		_light(c,p,0,82,pulse*0.74)
+		for i in (12 if low_detail else 21):
+			var phase = fposmod(t*0.38+i*0.38197,1.0)
+			var dx = sin(phase*5+i*4.11)*(22+15*phase)
+			var at = p+Vector2(dx,10-70*phase).round()
+			var glow = sin(phase*PI)
+			var col = Color(Color("ffffcd") if i%3==0 else Color("8bffdd"),glow)
 			c.draw_rect(Rect2(at,Vector2(2,2)),col)
 			if i%4==0:
-				c.draw_rect(Rect2(at-Vector2(1,0),Vector2(4,1)),col)
-				c.draw_rect(Rect2(at-Vector2(0,2),Vector2(1,5)),col)
+				c.draw_rect(Rect2(at-Vector2(2,0),Vector2(6,1)),col)
+				c.draw_rect(Rect2(at-Vector2(0,3),Vector2(1,8)),col)
+				_light(c,at,2,28,glow*0.82)
+
+func _tendrils(c: CanvasItem,p: Vector2,t: float) -> void:
+	var breath = sin(t*2.1+p.y)
+	var veil = ART.gloom
+	var extent = Vector2(177,121)+Vector2(11,8)*breath
+	c.draw_texture_rect_region(SHEET,Rect2((p-extent*Vector2(0.5,0.71)).round(),extent),veil,Color(0.65,0.51,0.9,0.95))
+	for side in [-1,1]:
+		for arm in (2 if low_detail else 3):
+			# An upright spiral, a reaching arm and a low creeping root.
+			var phase = t*(1.49+arm*0.36)+side*1.3+arm*2.37+p.x*0.01
+			var points = PackedVector2Array()
+			var rim = PackedVector2Array()
+			var root = p+Vector2(side*(14+arm*3),3+arm*2)
+			var cursor = Vector2.ZERO
+			var heading = [1.24,0.59,-0.035][arm]
+			var step = [5.1,4.8,3.55][arm]
+			for j in 25:
+				var f = j/24.0
+				var sway = (0.45+0.22*f)*sin(f*10.4-phase)
+				var curl = smoothstep(0.62,1.0,f)*(2.7+sin(phase)*0.67)
+				var angle = heading+sway+(curl if arm!=0 else -curl)
+				var q = root+Vector2(side*cursor.x,-cursor.y).round()
+				points.append(q)
+				rim.append(q+Vector2(side*round(2.0*(1-f)),-1))
+				cursor += Vector2.from_angle(angle)*step
+			# Taper from a thick root to a hairline tip. The moving band
+			# of violet catches one edge while the center stays ink-dark.
+			c.draw_polyline(points.slice(0,18),Color("30183f86"),7)
+			c.draw_polyline(points.slice(0,9),Color("181026"),8)
+			c.draw_polyline(points.slice(7,16),Color("181026"),5)
+			c.draw_polyline(points.slice(0,21),Color("100c1e"),3)
+			c.draw_polyline(points,Color("110825"),1)
+			var offset = int(fposmod(t*4+arm*3,13))
+			c.draw_polyline(rim.slice(offset,offset+8),Color("a973d5bf"),1)
+			for i in 3:
+				var progress = fposmod(phase*0.25+i/3.0,1.0)
+				var at = points[int(23*progress)]+Vector2(side*sin(progress*8)*6,-16*progress).round()
+				c.draw_rect(Rect2(at,Vector2(2,2)),Color(Color("ba7bdc"),sin(progress*PI)))

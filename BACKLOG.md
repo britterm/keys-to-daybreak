@@ -58,3 +58,11 @@ A top-down, real-time Godot roguelike. A lone traveler wakes in a dream emptied 
 - [x] Restyle menus and panels. Animate defeat, fade to an illustrated nightmare and update the guide.
 - [x] Hide Brian’s office behind a pond, with a readable note and a safe trip back.
 - [x] Verify save compatibility, progression, input, visuals, combat, frame cost and exports. Publish playable builds.
+
+## 1.4 · The long descent
+- [x] Lengthen spirit lairs and main floors, increase enemy numbers, keep routes reachable and preserve progression.
+- [x] Shroud unfinished entrances with creeping shadows. Brighten cleansed sites.
+- [x] Populate each region with distinctive monsters and reserve breathing room between boss attacks.
+- [x] Increase equipment drops, diversify weapon finds and give heavy attacks a short stun in exchange for damage.
+- [x] Add an opt-in playtest menu for regions, levels, guardians and equipment, isolated from normal saves.
+- [x] Test route lengths, encounters, weapon damage, saves and browser selectors. Publish and verify the builds.

@@ -2,11 +2,13 @@ extends RefCounted
 
 # The same layered sprites serve gameplay, gear portraits and inventory.
 # All angles are applied on the pixel grid and baked once per pose.
+const FORGE = preload("res://art/forge.gd").PARTS
 const GEAR = preload("res://art/sprites.gd").PARTS
 const BEASTS = preload("res://art/beasts.gd").PARTS
 const ASPECTS = preload("res://art/aspects.gd").PARTS
 const SPIRITS = preload("res://art/spirits.gd").PARTS
 const LIMBS = preload("res://art/spirits.gd").LIMBS
+const Regional = preload("res://art/regional.gd")
 const LINE = Color("101126")
 const EMERALD = Color("36949a")
 const ROSE = Color("dc5641")
@@ -59,8 +61,15 @@ func _pattern(part: String, tint: Color) -> Image:
 	var rows: Array
 	if GEAR.has(part):
 		rows = GEAR[part]
+	elif FORGE.has(part):
+		rows = FORGE[part]
 	elif BEASTS.has(part):
 		rows = BEASTS[part]
+	elif Regional.PARTS.has(part):
+		rows = Regional.PARTS[part]
+	elif Regional.FACES.has(part):
+		rows = []
+		for line in Regional.FACES[part]: rows.append(line+line.reverse())
 	elif LIMBS.has(part):
 		rows = LIMBS[part]
 	elif SPIRITS.has(part):
@@ -149,7 +158,12 @@ func _gear(gear: Dictionary, slot: String, fallback: Color) -> Color:
 func _style(gear: Dictionary,slot: String) -> int:
 	return clampi(gear.get(slot,{}).get("style",0),0,2)
 
+func _weapon_sprite(item: Dictionary,kind: String) -> String:
+	if item.has("perk"): return "line%d_%s"%[item.style,kind]
+	return "fine_" + kind if item.get("tier",0)>=2 else kind
+
 func _weapon_tint(item: Dictionary) -> Color:
+	if item.has("perk"): return item.color
 	if item.get("kind","sword") in ["blade","staff"]:
 		return MAGIC.get(item.get("element",""),item.get("color",EMERALD))
 	return item.get("color",SLATE)
@@ -167,7 +181,7 @@ func icon(c: CanvasItem,p: Vector2,item: Dictionary,scale_factor: float) -> void
 		var angle = -PI/4.0 if kind != "bow" else -PI/6.0
 		if kind == "spear":
 			_zoom *= 0.87
-		var sprite := "fine_" + kind if item.get("tier",0)>=2 else kind
+		var sprite := _weapon_sprite(item,kind)
 		_stamp(sprite,Vector2.ZERO,_weapon_tint(item),false,angle)
 		return
 	match kind:
@@ -197,7 +211,7 @@ func hero_preview(c: CanvasItem,p: Vector2,aim: Vector2,t: float,moving: bool,ac
 	var kind: String = weapon.get("kind","sword")
 	if kind not in WEAPONS:
 		kind = "sword"
-	var sprite := "fine_" + kind if weapon.get("tier",0)>=2 else kind
+	var sprite := _weapon_sprite(weapon,kind)
 	var tint := _weapon_tint(weapon)
 	var hood := _style(gear,"head")
 	var coat := _style(gear,"chest")
@@ -511,6 +525,9 @@ func monster(c: CanvasItem,p: Vector2,kind: String,aim: Vector2,t: float,moving:
 	var twitch := sin(35*t)*tell
 	var glare := 1+clampf(flash,0,1)*8
 	_light = Color(glare + tell*1.2,glare + tell*0.35,glare)
+	if Regional.COATS.has(kind):
+		Regional.draw(self,kind,mirror,t,run,tell,hit)
+		return
 	if SPIRITS.has(kind):
 		_spirit(kind,coat,mirror,t,run,tell,hit)
 		return
