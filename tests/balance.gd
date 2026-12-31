@@ -22,6 +22,10 @@ func run():
 	for map in 20:
 		g.travel(map%5,false)
 		for prop in g.world.props:
+			if prop.immutable:
+				g.fight.break_prop(g,prop,50000)
+				check(prop.hp==9999,"Entrance / chest destroyed")
+				continue
 			var prev = g.kit.parts
 			g.fight.break_prop(g,prop,500)
 			if prop.kind in ["tree","bush"]: check(g.kit.parts==prev,"Salvage in plants")
@@ -49,17 +53,17 @@ func run():
 	var price = 0
 	for skill in Catalog.SKILLS.values():
 		for cost in skill[1]: price += cost
-	# Count even off-route packs, through five dungeons and six surfaces.
+	# Count even off-route packs, through five dungeons, fifteen lairs and six surfaces.
 	var total = 0
 	for level in 6:
 		g.aspects = range(level)
 		g.travel(level%5,false)
 		total += g.enemies.filter(func(e): return e.kind!="hare").size()
 		if level==5: break
-		for depth in range(1,4):
+		for depth in range(1,7):
 			g.travel(level,true,depth)
 			total += g.enemies.filter(func(e): return not e.boss).size()
-	var earned = total*g.fight.FOE_XP+5*g.fight.ASPECT_XP
+	var earned = total*g.fight.FOE_XP+5*g.fight.ASPECT_XP+15*25
 	print("All packs on sample route ",total," enemies, ",earned," XP including guardians. Full tree ",price," XP.")
 	check(earned>1500 and earned<price*0.8,"Unexpected skill budget")
 	g.free()

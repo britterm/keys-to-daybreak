@@ -1,35 +1,44 @@
 extends RefCounted
 ## Combat samples mouse travel, independently of cursor position, zoom or weapon.
 ## UI coordinates are in the same 1280 x 720 space as the HUD.
-const MIN_TRAVEL = 2.0
-const STROKE_GAP_MS = 70
+const STROKE_GAP_MS = 78
 var pending = Vector2.ZERO
-var recent = Vector2.ZERO
+var stroke = Vector2.ZERO
+var start_event = -100
 var last_event = -100
 var had_capture = false
 
 func clear_stroke():
 	pending = Vector2.ZERO
-	recent = Vector2.ZERO
+	stroke = Vector2.ZERO
+	start_event = -100
 	last_event = -100
 
-func direction(delta:Vector2, now:int) -> Vector2:
+func direction(delta:Vector2,now:int,aim:Vector2,response:int,precise:bool) -> Vector2:
 	if delta.is_zero_approx(): return Vector2.ZERO
-	if now-last_event>STROKE_GAP_MS:
+	# Slow travel nudges the current bearing tangentially, like dragging
+	# a point around a circle. Never turn to the angle of a tiny tail event.
+	if now-last_event>STROKE_GAP_MS or now-start_event>85 or (not stroke.is_zero_approx() and stroke.normalized().dot(delta.normalized())<0.55) or pending.dot(delta)<0:
 		clear_stroke()
+		start_event = now
 	last_event = now
-	if pending.dot(delta)<0: pending = Vector2.ZERO
 	pending += delta
-	if pending.length_squared()<MIN_TRAVEL*MIN_TRAVEL:
-		return Vector2.ZERO
-	# Average tiny stair-steps in a diagonal stroke. A deliberate change
-	# of heading must never have to travel back through the old stroke.
-	if recent.normalized().dot(pending.normalized())<0.5:
-		recent = Vector2.ZERO
-	var heading = (recent+pending).normalized()
-	recent = heading*minf(4.0,recent.length()+pending.length())
+	if pending.length_squared()<2.25: return Vector2.ZERO
+	var sample = pending
 	pending = Vector2.ZERO
-	return heading
+	var threshold = [50.0,32.0,18.0][response] if precise else [24.0,15.0,10.0][response]
+	var radius = [138.0,88.0,57.0][response]*(1 if precise else 0.66)
+	stroke += sample
+	var speed = stroke.length()/maxf(16,now-start_event+8)
+	var nudge = aim.rotated(atan2(aim.cross(sample),radius)).normalized()
+	var weight = smoothstep(0.65,1.0,minf(stroke.length()/threshold,speed*65.0/threshold))
+	if weight>0:
+		# Coherent fast swipes are absolute turns, with the last section of
+		# the stroke weighted more heavily than the beginning.
+		stroke = stroke.limit_length(threshold*1.35)
+		if weight>=0.999: return stroke.normalized()
+		return nudge.rotated(nudge.angle_to(stroke)*weight)
+	return nudge
 
 func center(g):
 	g.mouse = g.SCREEN*0.5
@@ -48,7 +57,7 @@ func change(g):
 	g.held_attack = false
 	g.pointing = false
 	if not g.testing:
-		if g.mode=="play":
+		if g.mode in ["play","office"]:
 			capture(g)
 		# Keep relative motion in gameplay panels so OS cursor warps cannot
 		# feed a false turn into the next frame. Pause releases the mouse.
@@ -71,6 +80,7 @@ func update(g):
 			Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 
 func move(g,event:InputEventMouseMotion):
+	if g.mode in ["office","dying"]: return
 	if g.mode!="play" or g.pointing:
 		if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or g.testing:
 			g.mouse = (g.mouse+event.relative).clamp(Vector2.ZERO,g.SCREEN-Vector2.ONE)
@@ -79,7 +89,8 @@ func move(g,event:InputEventMouseMotion):
 		return
 	var delta = event.screen_relative
 	if delta.is_zero_approx(): delta = event.relative
-	var heading = direction(delta,Time.get_ticks_msec())
+	var precise = g.kit.gear.weapon.kind in g.fight.RANGED or g.kit.gear.weapon.kind=="spear"
+	var heading = direction(delta,Time.get_ticks_msec(),g.aim,g.options.response,precise)
 	if heading!=Vector2.ZERO:
 		g.aim = heading
 		if g.action not in ["dash","blink"]: g.look = heading
@@ -87,7 +98,7 @@ func move(g,event:InputEventMouseMotion):
 func crosshair_point(g):
 	# Match the height offset used to draw friendly projectiles.
 	var start = (g.pos+g.fx.offset+Vector2.UP*6)*2
-	var reach = 192.0
+	var reach = 144.0 if g.kit.gear.weapon.kind=="spear" else 192.0
 	# Near the world boundary, shorten the ray instead of turning it.
 	for axis in 2:
 		var component = g.aim[axis]
@@ -123,7 +134,7 @@ func crosshair(g):
 
 func draw(g):
 	if g.mode=="play" and not g.pointing:
-		if g.kit.gear.weapon.kind in g.fight.RANGED:
+		if g.kit.gear.weapon.kind in g.fight.RANGED or g.kit.gear.weapon.kind=="spear":
 			crosshair(g)
 			return
 		var d = g.aim
@@ -135,6 +146,12 @@ func draw(g):
 		g.draw_polyline(arrow,g.WHITE,4.5,true)
 		g.draw_circle(p+d*4,2.5,g.MINT)
 		return
+	if g.mode=="play" and g.kit.gear.weapon.kind=="staff":
+		var center = (g.fight.moves.gravity_end(g,g.ground_target())+g.fx.offset)*2
+		var tint = Color("c591ff") if g.cooldown.get("gravity",0)<=0 else g.RED
+		g.draw_arc(center,157,0,TAU,64,Color(g.INK,0.62),4,true)
+		g.draw_arc(center,157,0,TAU,64,Color(tint,0.8),2,true)
+		g.draw_circle(center,6,tint)
 	if g.mode=="play" and g.kit.ranks.get("blink",0)>0:
 		var goal = (g.fight.blink_end(g,g.ground_target())+g.fx.offset)*2
 		var color = g.MINT if g.cooldown.get("blink",0)<=0 else g.RED

@@ -5,6 +5,8 @@ extends RefCounted
 const GEAR = preload("res://art/sprites.gd").PARTS
 const BEASTS = preload("res://art/beasts.gd").PARTS
 const ASPECTS = preload("res://art/aspects.gd").PARTS
+const SPIRITS = preload("res://art/spirits.gd").PARTS
+const LIMBS = preload("res://art/spirits.gd").LIMBS
 const LINE = Color("101126")
 const EMERALD = Color("36949a")
 const ROSE = Color("dc5641")
@@ -59,6 +61,11 @@ func _pattern(part: String, tint: Color) -> Image:
 		rows = GEAR[part]
 	elif BEASTS.has(part):
 		rows = BEASTS[part]
+	elif LIMBS.has(part):
+		rows = LIMBS[part]
+	elif SPIRITS.has(part):
+		rows = []
+		for line in SPIRITS[part]: rows.append(line+line.reverse())
 	else:
 		rows = ASPECTS[part]
 	var w := 0
@@ -235,11 +242,101 @@ func hero_preview(c: CanvasItem,p: Vector2,aim: Vector2,t: float,moving: bool,ac
 	var hit := smoothstep(0.12,0.53,u)*(1.0-smoothstep(0.59,1,u))
 	var pulse := sin(u*PI)
 	match action:
+		"fall":
+			var drop := smoothstep(0.1,0.81,u)
+			lean = -2.6*wind+3*drop
+			lift = -6*drop
+			tilt = -0.2*wind+0.58*drop
+			angle = lerp_angle(ready_angle,0.51,drop)
+			grip = ready_grip.lerp(Vector2(8,-5),drop)
+			offhand = Vector2(-6-3*wind,-10+6*drop)
+			stride = 0
+			facing_away = false
+		"cleave","quake":
+			var hammer := action=="quake"
+			var contact := 0.55 if hammer else 0.46
+			var drive := smoothstep(contact-0.24,contact,u)
+			angle = lerpf(-2.54 if hammer else -1.96,target+(0.64 if hammer else 1.18),drive)
+			grip = Vector2(1,-14+6*drive)+Vector2.from_angle(angle)*7
+			elevation = (13 if hammer else 6)*sin(PI*clampf(u/contact,0,1))
+			lean = -4*wind+5*hit
+			lift -= 3.5*hit
+			tilt = -0.47*wind+0.44*hit
+			two_handed = true
+		"hook","trip":
+			var low := action=="trip"
+			var follow := smoothstep(0.36,0.78,u)
+			angle = target+lerpf(1.48,-1.5,smoothstep(0.04,0.83,u))
+			grip = Vector2(1,-7 if low else -10)+Vector2.from_angle(angle)*(4+6*pulse-6*follow)
+			lean += 4*hit-5*follow
+			lift -= pulse*(5 if low else 2)
+			tilt = 0.28*pulse
+			two_handed = true
+		"skewer":
+			angle = target
+			var lunge := smoothstep(0.24,0.42,u)
+			grip = Vector2(1,-10)+Vector2.from_angle(angle)*(13*lunge-6*wind)
+			lean += 6*hit-4*wind
+			lift -= 3*pulse
+			tilt = 0.41*hit-0.15*wind
+			stride = hit
+			two_handed = true
+		"longshot","wildfire":
+			var volley := action=="wildfire"
+			var release := smoothstep(0.44 if volley else 0.54,0.68,u)
+			angle = target-0.34*wind if volley else target
+			grip = Vector2(1,-11)+Vector2.from_angle(angle)*(8+3*pulse)
+			offhand = Vector2(1,-11)-Vector2.from_angle(angle)*(8*pulse-8*release)
+			tilt = -0.25*pulse
+			lean -= 3*pulse
+			if volley: elevation = 6*pulse
+			else: lift -= 4*pulse
+		"fuse_bolt","net","cannon","blast":
+			var cannon := action=="cannon"
+			var contact := 0.42 if cannon else (0.26 if action=="blast" else 0.34)
+			var kick := smoothstep(contact,contact+0.1,u)*(1.0-smoothstep(0.58,0.9,u))
+			var kick_size := 7.0 if cannon else (5.0 if action=="blast" else 3.3)
+			angle = target-kick*kick_size*0.11+wind*(0.24 if action=="net" else -0.22)
+			grip = Vector2(1,-11)+Vector2.from_angle(angle)*(6-kick*kick_size)
+			offhand = grip+Vector2.from_angle(angle)*6
+			lean -= kick*kick_size*0.66
+			tilt = -kick*kick_size*0.05
+			lift -= 3*pulse
+		"tremor","gravity","seal":
+			var wave := action=="tremor"
+			var drop := smoothstep(0.17,0.4,u)
+			angle = lerpf(-1.76,0.59 if wave else -1.27,drop)
+			grip = Vector2(7,-12-8*wind)
+			offhand = Vector2(-8-3*pulse,-7-10*pulse)
+			lean += 2*wind
+			tilt = 0.29*hit if wave else -0.13*pulse
+			if wave:
+				two_handed = true
+				lift -= 4*hit
+			else:
+				elevation = pulse*(8 if action=="gravity" else 4)
+		"cataclysm","spellwave":
+			var wave := action=="spellwave"
+			var release := smoothstep(0.25,0.47 if wave else 0.55,u)
+			angle = lerpf(-2.13,target+(0.85 if wave else 0.0),release)
+			grip = Vector2(2,-11)+Vector2.from_angle(angle)*(5+6*hit)
+			offhand = Vector2(-7,-7-9*wind)
+			lean = -4*wind+4*hit
+			elevation = (4 if wave else 9)*pulse
+			tilt = -0.2*wind+0.27*hit
 		"slash":
 			lean += hit*2
 			tilt = hit*0.22
 			angle = target - 1.38 + 2.72*smoothstep(0.01,0.73,u)
 			grip = Vector2(3,-11) + Vector2.from_angle(angle)*6
+		"brand":
+			# Draw the spellblade upwards with the open hand held high.
+			angle = target+1.26-2.64*smoothstep(0.01,0.72,u)
+			grip = Vector2(3,-10)+Vector2.from_angle(angle)*7
+			offhand = Vector2(-6,-8-9*pulse)
+			lean += 3*hit-2*wind
+			elevation = 2*pulse
+			tilt = 0.21*hit
 		"chop","hammer","slam":
 			var strength := 1.0 if action == "chop" else 1.6
 			var contact := 0.37 if action == "chop" else 0.49
@@ -318,7 +415,7 @@ func hero_preview(c: CanvasItem,p: Vector2,aim: Vector2,t: float,moving: bool,ac
 		grip.x += 6.0*absf(aim.y)
 		grip.y -= 3.0
 		offhand += Vector2(6*absf(aim.y),-3)
-	if action not in ["","dash","blink","whirl"]:
+	if action not in ["","dash","blink","whirl","fall"]:
 		var relax := smoothstep(0.70,1.0,u)
 		angle = lerp_angle(angle,ready_angle,relax)
 		grip = grip.lerp(ready_grip,relax)
@@ -354,6 +451,10 @@ func hero_preview(c: CanvasItem,p: Vector2,aim: Vector2,t: float,moving: bool,ac
 		if action=="dash":
 			plant.x -= (2+3*pulse)*side
 			plant.y -= 1.5*travel+1.5
+		if action=="fall":
+			plant.x -= 5*side*smoothstep(0.17,0.76,u)
+			plant.y -= 2*pulse
+			travel = 3.0*u
 		_stamp("legging" if _style(gear,"legs")==1 else "leg",plant.lerp(root+Vector2(0,-9),0.48),legs,mirror,travel*0.23)
 		_stamp(FEET[_style(gear,"feet")],plant,boots,mirror,travel*0.2)
 	_stamp(CHEST[coat],chest,cloth,mirror,tilt*0.65)
@@ -370,8 +471,10 @@ func hero_preview(c: CanvasItem,p: Vector2,aim: Vector2,t: float,moving: bool,ac
 		if action!="" and grip_pos.distance_to(chest)>8.0:
 			_stamp("wrap",chest.lerp(grip_pos,0.56),cloth,mirror,angle-1.57)
 		_stamp(sprite,grip_pos,tint,mirror,angle,GRIP[kind])
-		if action=="bow" and u<0.49:
+		if (action=="bow" and u<0.49) or (action=="longshot" and u<0.54) or (action=="wildfire" and u<0.44):
 			_stamp("needle",off_pos,tint,mirror,angle,Vector2(0,1),Vector2(1.34,1))
+			if action=="wildfire":
+				for d in [-1,1]: _stamp("needle",off_pos,MAGIC.fire,mirror,angle+0.31*d,Vector2(0,1))
 		if two_handed:
 			_stamp(FIST[glove],off_pos,hands,mirror)
 		_stamp(FIST[glove],grip_pos,hands,mirror)
@@ -381,6 +484,11 @@ func hero_preview(c: CanvasItem,p: Vector2,aim: Vector2,t: float,moving: bool,ac
 			_dot(tip+Vector2(3*sin(t*7),-3-phase_glow*5),1,1,Color(tint,1-phase_glow))
 
 const PELTS = {
+	"briar stag":Color("409570"),"thorn widow":Color("9c3f77"),
+	"gilt knight":Color("97384b"),"bell warden":Color("6878ce"),
+	"moss queen":Color("8fce58"),"lantern eel":Color("449ca6"),
+	"cinder ram":Color("dc4b30"),"forge heart":Color("fa8e2a"),
+	"prism owl":Color("65a8ee"),"glass serpent":Color("b280ff"),
 	"hare":Color("e6bc92"), "mite":Color("d32e64"), "bat":Color("8961cb"),
 	"slime":Color("64db8c"), "wolf":Color("646c91"), "wisp":Color("209ec1"),
 	"beetle":Color("e89d34"), "shade":Color("7860bd"), "imp":Color("e8553b"),
@@ -403,6 +511,9 @@ func monster(c: CanvasItem,p: Vector2,kind: String,aim: Vector2,t: float,moving:
 	var twitch := sin(35*t)*tell
 	var glare := 1+clampf(flash,0,1)*8
 	_light = Color(glare + tell*1.2,glare + tell*0.35,glare)
+	if SPIRITS.has(kind):
+		_spirit(kind,coat,mirror,t,run,tell,hit)
+		return
 	match kind:
 		"hare":
 			_shadow(7,2)
@@ -476,6 +587,81 @@ func monster(c: CanvasItem,p: Vector2,kind: String,aim: Vector2,t: float,moving:
 				_stamp("imp_arm",jump+Vector2((d*5-run*d+hit*4)*side,-7-tell*6+run*d*2),coat,d*side<0,hit*0.35-tell*0.9)
 		_:
 			_aspect(kind,coat,mirror,t,run,tell,hit)
+
+func _spirit(kind: String,coat: Color,mirror: bool,t: float,run: float,tell: float,hit: float) -> void:
+	_shadow(12,4)
+	var side := -1 if mirror else 1
+	var sway := sin(t*3.8)
+	var root := Vector2((hit*3-tell*2)*side,-13+2*tell-3*hit-absf(run)*2)
+	var tilt := 0.0
+	match kind:
+		"briar stag","cinder ram":
+			var stag := kind=="briar stag"
+			root.y -= 3 if stag else 0
+			tilt = sway*0.07+run*0.1
+			for d in [-1,1]:
+				var hoof := Vector2(d*5+run*2,-2-absf(run-d)*2)
+				_stamp("paw",hoof,coat,d<0,run*d*0.3,AUTO,Vector2(1.25,1.8))
+				if stag:
+					_stamp("antler",root+Vector2(d*5,-4),coat,d<0,tell*0.34-hit*0.24,Vector2(4,16),Vector2(0.8,0.8))
+				else:
+					_stamp("flame",root+Vector2(d*5,-8+sway*2-tell*4),Color("ffa52f"),d<0,d*sway*0.4,AUTO,Vector2(1,1.4))
+		"thorn widow":
+			root.y += 2+sway
+			for d in [-1,1]:
+				for j in 4:
+					var beat := sin(t*9+j*2.7+d)
+					var pt := root+Vector2(d*(6+j),j*3-4)
+					_stamp("spindle",pt,coat,d<0,-0.71+0.42*j+beat*0.21-tell*0.35,Vector2(0,4))
+		"gilt knight":
+			root.y -= 2
+			for d in [-1,1]:
+				_stamp("foot",Vector2(d*4,-3-absf(run+d)*2),SLATE,d<0,run*d*0.25,AUTO,Vector2(1.3,1.4))
+				var wrist := root+Vector2(d*10,3+d*run*3+hit*2)
+				if d==side:
+					_stamp("spear",wrist,BRASS,mirror,-1.23-tell*0.44+hit*1.43,Vector2(8,4))
+				else:
+					_stamp("shoulder_guard",wrist,coat,d<0,0.23*hit,AUTO,Vector2(0.69,0.91))
+				_stamp("mitt",wrist,BRASS,d<0)
+		"bell warden":
+			root.y -= 6+sway*2+tell*4
+			tilt = sway*0.24+tell*sin(t*21)*0.25
+			for d in [-1,1]:
+				for j in 3:
+					_stamp("link",root+Vector2(d*(8+2*j),j*4+2+sway*d*2),coat,d<0,j*0.64)
+		"moss queen":
+			root.y += sway
+			for d in [-1,1]:
+				_stamp("shade_hand",root+Vector2(d*(11+3*hit),sway*d*2-9*tell+6),coat,d<0,0.42*tell,AUTO,Vector2(1.3,1.3))
+				for j in 3:
+					var f := fposmod(0.81*t+j*0.33+d*0.17,1)
+					_dot(root+Vector2(d*(9+sin(f*6)*5),6-f*24),2,2,Color("d8fa85",1-f))
+		"lantern eel","glass serpent":
+			var eel := kind=="lantern eel"
+			root.y -= (7 if eel else 3)+sway*3+tell*4
+			tilt = run*0.16+sway*0.09
+			for j in range(9,0,-1):
+				var f := j/9.0
+				var pt := root+Vector2((-19*f+sin(t*6+f*6)*4)*side,6+sin(f*2.52)*10-sway*2)
+				var size := (2.3-1.5*f) if eel else (1.5-0.91*f)
+				_stamp("drop" if eel else "scale",pt,coat,mirror,0.39*cos(t*6+f*4),AUTO,Vector2.ONE*size)
+			if eel:
+				for d in [-1,1]: _stamp("flame",root+Vector2(d*3,-10+sway-tell*3),Color("78efff"),d<0)
+		"forge heart":
+			root.y -= 4+sway*2+tell*2
+			for j in 6:
+				var a := t*(1.2+0.18*tell)+TAU*j/6
+				var wrist := root+Vector2.from_angle(a)*(15+5*tell-4*hit)
+				_stamp("scale",wrist,coat,false,a+PI/2)
+				_dot(wrist,2,2,Color("ffe588"))
+		"prism owl":
+			root.y -= 6+sin(t*7)*2.0+4*tell
+			tilt = 0.12*sway
+			for d in [-1,1]:
+				var flap := sin(t*7)*0.49-tell*0.4
+				_stamp("pinion",root+Vector2(d*6,-1),coat,d<0,flap,Vector2(0,8))
+				_stamp("claw",root+Vector2(d*4,10),BRASS,d>0,-0.2-run*0.2)
+	_stamp(kind,root,coat,mirror,tilt,AUTO,Vector2(1+0.1*tell,1-0.12*tell))
 
 func _aspect(kind: String,coat: Color,mirror: bool,t: float,run: float,tell: float,hit: float) -> void:
 	_shadow(21 if kind=="fear" else 17,5)

@@ -8,6 +8,24 @@ const CampPanel = preload("res://camp/panel.gd")
 var kit = Kit.new()
 var failures := 0
 
+# A small game stand-in keeps the inventory tests independent of rendering.
+class Traveler:
+	var stats:Dictionary
+	var hp := 18.0
+	var rng := RandomNumberGenerator.new()
+	var pos := Vector2.ZERO
+	const GOLD := Color.GOLD
+	const MINT := Color.AQUAMARINE
+	var fx:Traveler:
+		get: return self
+	var sound:Traveler:
+		get: return self
+	func say(_s,_c=null): pass
+	func tag(_p,_s,_c): pass
+	func ring(_p,_r,_c): pass
+	func burst(_p,_c,_n,_r): pass
+	func play(_s): pass
+
 
 func _initialize() -> void:
 	_test_bag_and_camp()
@@ -15,6 +33,10 @@ func _initialize() -> void:
 	_test_rings()
 	_test_tree()
 	_test_loot()
+	_test_bandages()
+	_test_supplies()
+	_test_buffs()
+	_test_light()
 	print("Camp checks finished with %d failures." % failures)
 	quit(1 if failures else 0)
 
@@ -152,3 +174,99 @@ func _test_loot() -> void:
 			_check(not Catalog.bonuses(item).is_empty(),"Useful armor or ring")
 		names[item.name] = true
 	_check(categories.size()==9 and names.size()>=120,"Weapon and item variety")
+
+
+func _test_bandages() -> void:
+	kit.reset()
+	var g := Traveler.new()
+	g.stats = kit.stats()
+	_check(kit.bandages==1 and kit.camps==1,"Starter supplies")
+	_check(kit.use_bandage(g) and not kit.use_bandage(g),"One bandage at a time")
+	kit.tick(g,2.9)
+	_check(kit.bandages==1 and g.hp==18 and kit.bandage_time>0,"Healing takes three seconds")
+	kit.cancel_bandage(g)
+	kit.tick(g,0.5)
+	_check(kit.bandages==1 and g.hp==18 and kit.bandage_time==0,"No cost on interrupt")
+	kit.use_bandage(g)
+	for i in 180: kit.tick(g,1.0/60.0)
+	_check(kit.bandages==0 and g.hp==58,"Heal 40 HP")
+	kit.bandages = 1
+	kit.unpack(kit.pack())
+	_check(not kit.use_bandage(g) and kit.bandage_cd==6,"Cooldown persists across saves")
+	kit.tick(g,6)
+	g.hp = g.stats.hp
+	_check(not kit.use_bandage(g),"No wasted supplies at full health")
+	g.hp -= 7
+	kit.use_bandage(g)
+	kit.tick(g,4)
+	_check(g.hp==g.stats.hp and kit.bandages==0,"No healing beyond maximum health")
+
+
+func _test_supplies() -> void:
+	kit.reset()
+	var g := Traveler.new()
+	g.rng.seed = 8972
+	var old_save := {}
+	for field in ["gear","bag","xp","ranks","parts"]:
+		old_save[field] = kit.pack()[field]
+	kit.camps = 0
+	kit.bandages = 0
+	kit.unpack(old_save)
+	_check(kit.camps==1 and kit.bandages==1 and kit.materials.fiber==0,"Import a legacy bag")
+	kit.open_craft()
+	_check(kit.crafting and not kit.at_camp and _action("make")=="","No crafting without ingredients")
+	for i in 100:
+		kit.gather(g,"bush",false)
+		kit.gather(g,"hare",true)
+	_check(kit.materials.fiber>0 and kit.materials.fiber<100 and kit.materials.ichor==0,"Forage and spare wildlife")
+	var before:int = kit.materials.fiber
+	_check(_key(KEY_ENTER)=="buy" and kit.bandages==2 and kit.materials.fiber==before-3,"Three fiber per bandage")
+	_check(_key(KEY_SPACE)=="bandage" and kit.bandages==2,"Defer bandaging to game time")
+	_key(KEY_DOWN)
+	kit.gather(g,"tree",false)
+	kit.gather(g,"tree",false)
+	kit.gather(g,"rock",false)
+	_check(_action("make")=="buy" and kit.camps==2 and kit.materials.stone==0 and kit.materials.timber==1,"Craft one camp kit")
+	_check(_action("make")=="" and kit.camps==2 and kit.materials.timber==1,"Failed craft is atomic")
+	_key(KEY_TAB)
+	_check(not kit.crafting and _action("drop")=="drop","Back to field bag")
+	kit.opened(true)
+	_check(_action("craft")=="click" and kit.at_camp and kit.crafting,"Craft at camp")
+
+
+func _test_buffs() -> void:
+	kit.reset()
+	var g := Traveler.new()
+	g.rng.seed = 8973
+	var base = kit.stats()
+	kit.open_craft()
+	for i in 120:
+		kit.gather(g,"crawler",true)
+	_check(kit.materials.ichor>=5 and kit.materials.ichor<60,"Enemies sometimes yield ichor")
+	kit.materials.fiber = 2
+	kit.materials.stone = 4
+	kit.materials.timber = 2
+	for i in [2,3,4]:
+		_click(CampPanel.recipe_rect(i))
+		_check(_action("make")=="buy" and _action("make")=="buy","Brew two tonics")
+		_check(_action("use")=="buy" and _action("use")=="" and kit.stock[kit.recipe]==1,"Prevent repeated use")
+	g.stats = kit.stats()
+	_check(g.stats.light==40 and g.stats.power>base.power and g.stats.armor>base.armor and g.stats.speed>base.speed and g.stats.haste>base.haste,"Concurrent buffs")
+	kit.tick(g,19)
+	var saved = kit.pack()
+	kit.reset()
+	kit.unpack(saved)
+	_check(kit.buffs.tea==41 and kit.stock.oil==1 and kit.materials.fiber==0,"Save materials, stock and running timers")
+	kit.tick(g,41)
+	_check(g.stats==base and kit.buff_label().is_empty(),"Expire all effects")
+
+
+func _test_light() -> void:
+	kit.reset()
+	_check(kit.stats().light==0,"Starter has no extra light")
+	kit.gear.ring1 = Catalog.ring(2,1)
+	kit.gear.cape = Catalog.garment("cape",2,1)
+	kit.gear.weapon = Catalog.weapon("blade",2)
+	var light:float = kit.stats().light
+	kit.gear.weapon.level += 1
+	_check(light>30 and kit.stats().light>light,"Improve light-bearing gear")

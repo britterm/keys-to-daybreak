@@ -20,7 +20,12 @@ const WHITE = Color("fff3d6")
 const RED = Color("ff796b")
 const SCREEN = Vector2(1280,720)
 const HALF = Vector2(320,180)
-var world = preload("res://world/world.gd").new()
+var world = preload("res://src/vision.gd").new()
+var options = preload("res://src/options.gd").new()
+var scenes = preload("res://src/interludes.gd").new()
+var wards = []
+var death_time = 0.0
+var office_visited = false
 var kit = preload("res://camp/camp.gd").new()
 var art = preload("res://art/art.gd").new()
 var fx = preload("res://src/effects.gd").new()
@@ -91,6 +96,7 @@ var closing = false
 var held_attack = false
 
 func _ready():
+	if not testing: options.load_settings()
 	controls.change(self)
 	if not testing and not OS.has_feature("web"):
 		get_tree().auto_accept_quit = false
@@ -138,6 +144,7 @@ func fresh():
 	run_time = 0.0
 	kills = 0
 	aspects.clear()
+	office_visited = false
 	var middle = [1,2,3,4]
 	middle.shuffle()
 	journey = [0]+middle+[0]
@@ -145,14 +152,38 @@ func fresh():
 	confirm_new = false
 	travel(0,false)
 
-func choose_entrances():
-	var remaining = []
-	for i in 5:
-		if i not in aspects: remaining.append(i)
-	var result = []
-	while remaining and result.size()<2:
-		result.append(remaining.pop_at(rng.randi_range(0,remaining.size()-1)))
-	return result
+func lair():
+	return below and depth>FLOORS
+
+func spirit_index():
+	# Two residents of this biome and a visitor from another landscape.
+	if depth==6: return ((region+2)%5)*2+(region%2)
+	return region*2+clampi(depth-4,0,1)
+
+func cleared(id):
+	return id in (aspects if id<5 else wards)
+
+func defeat_spirit(e):
+	var id = depth+1
+	if id in wards: return
+	wards.append(id)
+	for enemy in enemies:
+		if enemy.get("summoned",false): enemy.hp = 0
+	boss = {}
+	shots.clear()
+	guide_target = -1
+	kit.xp += 25
+	kit.parts += 2
+	fight.heal(self,18)
+	sound.play("aspect")
+	sound.theme("drift")
+	var msg = "Ward broken   ·   "+world.dungeon_names[region]+" is open" if wards.size()==3 else "Spirit essence   ·   %d / 3"%wards.size()
+	say(msg+"    +25 XP",GOLD,4.5)
+	fx.ring(e.pos,60,GOLD)
+	save_game()
+
+func choose_entrances(index):
+	return [index,5,6,7] if index not in aspects else []
 
 func travel(index, underground, level=1):
 	if underground:
@@ -174,7 +205,8 @@ func travel(index, underground, level=1):
 		home = {}
 		floors.clear()
 		discovered = []
-		entrances = choose_entrances()
+		wards = []
+		entrances = choose_entrances(index)
 	region = index
 	below = underground
 	depth = level if below else 0
@@ -192,11 +224,12 @@ func travel(index, underground, level=1):
 	save_game()
 
 func retreat():
-	if depth>1:
+	if depth>1 and not lair():
 		travel(region,true,depth-1)
 	elif home:
 		floors[Vector2i(region,depth)] = snapshot()
 		restore(home)
+		if cleared(guide_target): guide_target = -1
 		home = {}
 		save_game()
 
@@ -235,8 +268,10 @@ func dream_step(dt):
 
 func reset_scene():
 	for door in world.doors:
-		door.cleared = door.region in aspects
+		door.cleared = cleared(door.region)
 	fight.queued = ""
+	fight.clear_fx()
+	kit.bandage_time = 0.0
 	t = 0
 	held_attack = false
 	shots.clear()
@@ -263,10 +298,13 @@ func reset_scene():
 
 func snapshot():
 	var health = []
-	for prop in world.props:
+	var opened = []
+	for i in world.props.size():
+		var prop = world.props[i]
 		health.append(prop.hp)
+		if prop.get("opened",false): opened.append(i)
 	return {"depth":depth,"entrances":entrances.duplicate(),"discovered":discovered.duplicate(),
-		"region":region,"below":below,"seed":land_seed,"pos":pos,"hp_props":health,
+		"region":region,"below":below,"seed":land_seed,"pos":pos,"hp_props":health,"opened":opened,
 		"enemies":enemies.duplicate(true),"drops":drops.duplicate(true),"camp":camp,
 		"rested":rested,"target":guide_target,"called":called}
 
@@ -281,6 +319,8 @@ func restore(data):
 	world.build(region,below,land_seed,depth,entrances)
 	for i in mini(world.props.size(),data.hp_props.size()):
 		world.props[i].hp = data.hp_props[i]
+	for i in data.opened:
+		world.props[i].opened = true
 	enemies = data.enemies
 	drops = data.drops
 	camp = data.camp
@@ -294,11 +334,11 @@ func restore(data):
 	reset_scene()
 
 func save_game():
-	if testing or mode in ["dead","won","title"]:
+	if testing or mode in ["dead","dying","won","title","returning","office","note"]:
 		return
 	var file = FileAccess.open(save_path+".tmp",FileAccess.WRITE)
 	if file:
-		file.store_var({"scene":snapshot(),"floors":floors,"journey":journey,"home":home,"aspects":aspects,"aim":aim,"hp":hp,"kit":kit.pack(),
+		file.store_var({"revision":3,"wards":wards,"visit":office_visited,"scene":snapshot(),"floors":floors,"journey":journey,"home":home,"aspects":aspects,"aim":aim,"hp":hp,"kit":kit.pack(),
 			"kills":kills,"time":run_time,"state":rng.state})
 		file.close()
 		available = DirAccess.rename_absolute(save_path+".tmp",save_path)==OK
@@ -328,10 +368,16 @@ func resume_game():
 	kills = data.kills
 	run_time = data.time
 	rng.state = data.state
-	if not data.scene.has("depth"):
+	office_visited = data.get("visit",false)
+	wards = data.get("wards",[])
+	if data.get("revision",0)<3:
 		# Earlier maps cannot be replayed with the new geometry. Keep the
 		# traveler's progress, leave the old file intact, and start on safe ground.
 		called = false
+		var remaining = []
+		for visit in journey:
+			if visit not in aspects and visit not in remaining: remaining.append(visit)
+		journey = aspects.duplicate()+remaining+[0]
 		travel(journey[aspects.size()],false)
 		say("Your journey continues in a changed landscape.",GOLD,4)
 		return
@@ -339,7 +385,12 @@ func resume_game():
 	restore(data.scene)
 
 func finish(win):
-	mode = "won" if win else "dead"
+	death_time = 0.0
+	mode = "won" if win else "dying"
+	if not win:
+		hp = 0
+		pain = 0.5
+		fx.burst(pos+Vector2.UP*9,RED,23,64)
 	available = false
 	if not testing and FileAccess.file_exists(save_path):
 		DirAccess.remove_absolute(save_path)
@@ -393,19 +444,23 @@ func open_bag(at_camp):
 		if not safe():
 			say("Clear nearby threats before making camp.",RED)
 			return
-		camp = pos
-		action = ""
-		act_time = 0
-		fight.queued = ""
-		if not rested:
+		if camp==null or pos.distance_to(camp)>=34:
+			if kit.camps<=0:
+				say("No camp kits   ·   Press K to craft one",GOLD)
+				return
+			kit.camps -= 1
+			camp = pos
 			hp = stats.hp
 			rested = true
 			fx.tag(pos,"Rested",MINT)
+		action = ""
+		act_time = 0
+		fight.queued = ""
 		sound.play("camp")
 	else:
 		sound.play("click")
+	kit.cancel_bandage(self)
 	mode = "camp" if at_camp else "bag"
-	held_attack = false
 	kit.opened(at_camp)
 	save_game()
 
@@ -426,19 +481,32 @@ func interactable():
 			result = {"type":"take","index":i,"label":"Take  ·  "+item.item.name}
 	if result and nearest<21 and kit.bag.size()<kit.CAPACITY:
 		return result
+	for prop in nearby:
+		if prop.kind!="chest" or prop.opened or prop.pos.distance_to(pos)>33: continue
+		if prop.hidden_by>=0 and world.props[prop.hidden_by].hp>0: continue
+		if prop.reward and depth+1 not in wards: continue
+		if prop.reward and pos.distance_to(world.arena)<16: continue
+		return {"type":"chest","prop":prop,"label":"Open treasure chest"}
 	if below:
-		if pos.distance_to(world.arena)<40:
+		if lair():
+			if (depth+1 in wards and pos.distance_to(world.arena)<35) or pos.distance_to(world.start)<29:
+				return {"type":"back","label":"Return to "+world.surface_names[region]}
+		elif pos.distance_to(world.arena)<40:
 			if region in aspects:
 				return {"type":"exit","label":"Return through the dream"}
 			if depth<FLOORS:
 				return {"type":"down","label":"Descend to floor %d"%(depth+1)}
-		if pos.distance_to(world.start)<29:
+		if not lair() and pos.distance_to(world.start)<29:
 			if region in aspects: return {"type":"exit","label":"Return through the dream"}
 			return {"type":"back","label":"Return to the surface" if depth==1 else "Ascend to floor %d"%(depth-1)}
 	else:
 		for d in world.doors:
 			if d.pos.distance_to(pos)<39:
-				return {"type":"door","index":d.region,"label":d.name+("  ·  Cleared" if d.region in aspects else "  ·  Enter")}
+				var label = d.name+"   ·   Enter"
+				if d.region<5 and wards.size()<3:
+					label = "Mystical ward   ·   %d / 3 spirits"%wards.size()
+				elif cleared(d.region): label = d.name+"   ·   Revisit"
+				return {"type":"door","index":d.region,"label":label}
 	if result:
 		return result
 	if camp!=null and pos.distance_to(camp)<34:
@@ -446,6 +514,7 @@ func interactable():
 	return {}
 
 func interact():
+	kit.cancel_bandage(self)
 	var obj = interactable()
 	match obj.get("type",""):
 		"take":
@@ -456,6 +525,17 @@ func interact():
 				sound.play("take")
 			else:
 				say("Bag full. Drop gear with B or salvage at camp.",RED)
+		"chest":
+			if kit.bag.size()>=kit.CAPACITY:
+				say("Bag full   ·   Make space with B",GOLD)
+				return
+			var treasure = kit.loot(rng,aspects.size(),true)
+			if kit.take(treasure):
+				obj.prop.opened = true
+				fx.burst(obj.prop.pos,GOLD,30,54)
+				sound.play("aspect")
+				say(kit.Catalog.TIERS[treasure.tier]+"   ·   "+treasure.name,GOLD,3)
+				save_game()
 		"rest": open_bag(true)
 		"down": travel(region,true,depth+1)
 		"back": retreat()
@@ -463,8 +543,11 @@ func interact():
 		"door":
 			if called or obj.index in aspects:
 				say("This fear has passed.",GOLD)
+			elif obj.index<5 and wards.size()<3:
+				say("Defeat the three spirits to break this ward.",GOLD)
+				sound.play("fall")
 			else:
-				travel(obj.index,true)
+				travel(region,true,obj.index-1 if obj.index>=5 else 1)
 		_: say("Move closer to an item or doorway.")
 
 func summon():
@@ -489,7 +572,7 @@ func ground_target():
 	return mouse*0.5-fx.offset
 
 func _input(event):
-	if mode in ["returning","revealing"]: return
+	if mode in ["returning","revealing","dying"]: return
 	if event is InputEventMouseMotion:
 		controls.move(self,event)
 		return
@@ -508,22 +591,38 @@ func _input(event):
 		var full = DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 		return
-	if mode in ["camp","bag"]:
-		if key==KEY_C and mode=="bag":
+	if mode in ["office","note"]:
+		scenes.input(self,key,click)
+		return
+	if mode=="settings":
+		options.input(self,key,event,click)
+		return
+	if mode in ["camp","bag","craft"]:
+		if key==KEY_K:
+			if kit.crafting: close_bag()
+			else:
+				kit.crafting = true
+				kit.skills = false
+				controls.center(self)
+			return
+		if key==KEY_C and mode in ["bag","craft"]:
 			close_bag()
 			open_bag(true)
 			return
 		if key in [KEY_ESCAPE,KEY_B,KEY_C]:
 			close_bag()
 			return
-		var previous_tab = kit.skills
+		var previous_tab = [kit.skills,kit.crafting]
 		var result = kit.handle(event,mouse)
-		if previous_tab!=kit.skills: controls.center(self)
+		if previous_tab!=[kit.skills,kit.crafting]: controls.center(self)
 		var previous_max = stats.hp
 		stats = kit.stats()
 		if mode=="camp": hp = clampf(hp+stats.hp-previous_max,1,stats.hp)
 		if result=="close":
 			close_bag()
+		elif result=="bandage":
+			close_bag()
+			kit.use_bandage(self)
 		elif result=="drop":
 			drops.append({"item":kit.dropped,"pos":pos+Vector2(0,6)})
 			sound.play("take")
@@ -542,7 +641,19 @@ func _input(event):
 		ui.click_hud(self)
 		return
 	if click: controls.capture(self)
+	if key in [KEY_Q,KEY_E,KEY_1,KEY_2,KEY_3,KEY_SPACE,KEY_SHIFT] or options.is_control(event) or event is InputEventMouseButton:
+		kit.cancel_bandage(self)
+	if options.is_control(event):
+		fight.special(self,false)
+		return
 	match key:
+		KEY_K:
+			kit.cancel_bandage(self)
+			kit.open_craft()
+			mode = "craft"
+		KEY_G:
+			if action=="" and not held_attack: kit.use_bandage(self)
+			else: say("Stop attacking to bandage.",GOLD)
 		KEY_C: open_bag(true)
 		KEY_B: open_bag(false)
 		KEY_ESCAPE,KEY_P:
@@ -556,8 +667,8 @@ func _input(event):
 		KEY_F: interact()
 		KEY_R: summon()
 		KEY_SPACE,KEY_SHIFT: fight.begin(self,"dash")
-		KEY_Q: fight.begin(self,"sweep")
-		KEY_E: fight.begin(self,"slam")
+		KEY_Q: fight.special(self,false)
+		KEY_E: fight.special(self,true)
 		KEY_1: fight.begin(self,"nova")
 		KEY_2: fight.begin(self,"whirl")
 		KEY_3: fight.begin(self,"blink",ground_target() if pointing else null)
@@ -566,7 +677,7 @@ func _input(event):
 				held_attack = true
 				fight.begin(self,"attack")
 			elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT:
-				fight.begin(self,"dash")
+				fight.special(self,true)
 	if mode!="play":
 		held_attack = false
 
@@ -580,7 +691,7 @@ func _notification(what):
 		set_process(false)
 		set_process_input(false)
 		# While the old world is being shown the last safe checkpoint is the portal.
-		if mode in ["play","bag","camp","pause","map","character"] or (mode=="help" and prior!="title"):
+		if mode in ["play","bag","camp","craft","pause","map","character"] or (mode=="help" and prior!="title"):
 			save_game()
 		sound.stop()
 		# Let the audio mixer release active playback before tearing down the scene.
@@ -597,7 +708,13 @@ func _process(delta):
 	age += dt
 	controls.update(self)
 	sound.update(dt)
-	if mode in ["returning","revealing"]:
+	if mode=="dying":
+		scenes.collapse(self,dt)
+	elif mode=="dead":
+		death_time += dt
+	elif mode=="office":
+		scenes.walk_office(self,dt)
+	elif mode in ["returning","revealing"]:
 		dream_step(dt)
 	elif mode=="play":
 		if stun>0:
@@ -605,6 +722,9 @@ func _process(delta):
 		else:
 			tick(dt)
 	queue_redraw()
+
+func read_motion():
+	return Vector2(int(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-int(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),int(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-int(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))).normalized()
 
 func tick(dt):
 	t += dt
@@ -621,7 +741,9 @@ func tick(dt):
 		if prop.get("shake",0)>0: prop.shake = maxf(0,prop.shake-dt)
 	for a in cooldown:
 		cooldown[a] -= dt
-	motion = Vector2(int(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-int(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),int(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-int(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP))).normalized()
+	motion = read_motion()
+	if motion!=Vector2.ZERO or action!="" or held_attack or Input.is_key_pressed(KEY_J):
+		if kit.bandage_time>0: kit.cancel_bandage(self)
 	if action not in ["dash","blink"]:
 		look = aim
 	if not pointing and (held_attack or Input.is_key_pressed(KEY_J)):
@@ -639,6 +761,10 @@ func tick(dt):
 	fight.tick(self,dt)
 	if mode!="play":
 		return
+	kit.tick(self,dt)
+	if not below and not called and pos.distance_squared_to(world.secret)<14*14:
+		scenes.enter_office(self)
+		return
 	fx.update(dt)
 	cam = cam.lerp(camera_target(),1.0-exp(-dt*12))
 	refresh()
@@ -646,6 +772,20 @@ func tick(dt):
 		save_game()
 
 func _draw():
+	if mode in ["office","note"]:
+		scenes.office(self)
+		if mode=="note": controls.draw(self)
+		return
+	if mode=="dying":
+		fx.draw_world(self)
+		scenes.shadow(self)
+		return
+	if mode=="settings":
+		if prior=="title": ui.cover(self)
+		else: fx.draw_world(self)
+		options.draw(self)
+		controls.draw(self)
+		return
 	if mode in ["title","won","dead"] or (mode=="help" and prior=="title"):
 		ui.cover(self)
 	else:
@@ -653,7 +793,7 @@ func _draw():
 		if mode in ["returning","revealing"]: return
 		if mode=="character":
 			ui.character(self)
-		elif mode in ["camp","bag"]:
+		elif mode in ["camp","bag","craft"]:
 			kit.draw(self,mouse,art,age)
 		else:
 			ui.hud(self)
@@ -661,3 +801,5 @@ func _draw():
 	elif mode=="pause": ui.pause(self)
 	elif mode=="map": ui.map(self)
 	controls.draw(self)
+	if mode=="dead" and death_time<0.65:
+		draw_rect(Rect2(Vector2.ZERO,SCREEN),Color(0.01,0.005,0.03,1.0-death_time/0.65))

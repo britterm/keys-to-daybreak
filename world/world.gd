@@ -6,7 +6,22 @@ const SHEET = preload("res://world/land.png")
 const ART = preload("res://world/atlas.gd").SPRITES
 const TILE = 24
 const DIRS = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
-const FACADES = ["house", "crypt", "cave", "vault", "chasm"]
+const FACADES = ["mill","barrow","stump","mine","arch","well","cellar","den"]
+const LAIRS = ["The Well Below","Root Cellar","The Fox Den"]
+const LAIR_PLANS = [
+	[[10,10],[25,10],[25,25],[12,25],[12,40],[29,40]],
+	[[10,14],[24,14],[38,14],[38,29],[24,29],[24,43],[41,43]],
+	[[10,30],[21,17],[34,22],[46,12],[58,23],[49,37],[65,38]]
+]
+# Mixed stands include tall birch, old spreading trees, willows, saplings
+# and leafless snags. More common species appear twice.
+const SPECIES = [
+	[0,0,1,2,2,3,3,4,5,6,7],
+	[0,1,2,3,3,4,4,5,6,6,7],
+	[0,1,2,2,3,4,5,5,5,6,7,7],
+	[0,0,1,1,2,2,3,4,6,7,7],
+	[0,1,2,3,4,4,5,5,6,7]
+]
 const FLECK = [Color("ffe784"), Color("ffb645"), Color("8cfec8"), Color("ffeee6"), Color("ffacc1")]
 const DUST = [Color("ffcb84"), Color("ded698"), Color("69ffd5"), Color("ff9939"), Color("95ceff")]
 const WATER = [Color("93ead7"), Color("96d4cc"), Color("74b2c1"), Color("e0ffff"), Color("fbe5f4")]
@@ -14,8 +29,9 @@ const OBJECTS = { # radius, hit points
 	"tree":[11,125], "rock":[12,92], "bush":[9,13], "crate":[9,25], "barrel":[8,20],
 	"pot":[7,10], "relic":[11,36], "pillar":[11,96], "column":[10,84],
 	"monument":[17,154], "ruin":[28,245],
-	"post":[5,29], "sign":[5,24], "house":[31,340], "crypt":[31,340], "cave":[31,340],
-	"vault":[31,340], "chasm":[31,340]
+	"post":[5,29], "sign":[5,24], "chest":[10,9999],
+	"mill":[29,9999],"barrow":[29,9999],"stump":[25,9999],"mine":[30,9999],
+	"arch":[25,9999],"well":[20,9999],"cellar":[25,9999],"den":[25,9999]
 }
 const FLOOR_NAMES = [
 	["The Larder","Cooper's Walk","The Empty Hall"],
@@ -53,7 +69,14 @@ const PLANS = [
 
 var surface_names = ["Sunveil Wood","Amber Hollow","Violet Fen","Frostpine Vale","Petalreach"]
 var dungeon_names = ["Dustwood Cellars","Bellstone Catacombs","Glowcap Grotto","Cinder Vault","Prism Chasm"]
+var lair_names = LAIRS
 var floor_name = ""
+var secret = Vector2.INF
+var shore = Vector2.INF
+var _wet = Vector2i(-1,-1)
+var _groves: Array = []
+var _webs: Array = []
+var _friezes: Array = []
 var ruins: Array = []
 const DEEP_LIGHT = [Color(0.94,0.79,1.03),Color(0.79,1.05,1.02),Color(0.94,0.8,1.2),Color(1.18,0.8,0.83),Color(1.2,0.82,1.08)]
 var _depth: int
@@ -65,6 +88,7 @@ var props: Array = []
 var spawns: Array = []
 var route: Array = []
 var focus = Vector2.INF
+var low_detail = false
 var _region: int
 var _below: bool
 var _rng = RandomNumberGenerator.new()
@@ -90,10 +114,14 @@ var _sky: Color
 func build(region: int, underground: bool, seed_value: int, depth: int = 0, entrances: Array = []) -> void:
 	_region = region
 	_below = underground
-	_depth = clampi(depth,1,3) if underground else 0
-	floor_name = FLOOR_NAMES[region][_depth-1] if underground else ""
+	_depth = clampi(depth,1,6) if underground else 0
+	floor_name = ""
+	if _depth: floor_name = LAIRS[_depth-4] if _depth>3 else FLOOR_NAMES[region][_depth-1]
+	secret = Vector2.INF
+	shore = Vector2.INF
+	_wet = Vector2i(-1,-1)
 	_rng.seed = seed_value
-	for list in [doors, ruins, props, spawns, route, _tiles, _edges, _roads, _shrubs, _dust, _lamps, _ripples, _deep, _pool_life, _floor_marks]:
+	for list in [doors, ruins, props, spawns, route, _groves, _webs, _friezes, _tiles, _edges, _roads, _shrubs, _dust, _lamps, _ripples, _deep, _pool_life, _floor_marks]:
 		list.clear()
 	_groups.clear()
 	_trail_cells.clear()
@@ -104,7 +132,7 @@ func build(region: int, underground: bool, seed_value: int, depth: int = 0, entr
 	_sky = [Color("231923"),Color("1b192a"),Color("101628"),Color("361824"),Color("11132c")][region]
 	_size = Vector2i(92,70)
 	if underground:
-		_size = Vector2i(PLANS[region][_depth-1].back()[0]+13,53)
+		_size = Vector2i(_plan().back()[0]+13,53)
 	bounds = Rect2(Vector2.ZERO, Vector2(_size)*TILE)
 	for row in range(_size.y): _shrubs.append([])
 	_passable.resize(_size.x*_size.y)
@@ -113,6 +141,7 @@ func build(region: int, underground: bool, seed_value: int, depth: int = 0, entr
 		_dungeon()
 	else:
 		_surface(entrances)
+	_treasure()
 	_tile_map()
 
 func blocked(p: Vector2, r: float) -> bool:
@@ -128,7 +157,7 @@ func blocked(p: Vector2, r: float) -> bool:
 	return false
 
 func _open(tile: Vector2i) -> bool:
-	if tile.x < 0 or tile.y < 0 or tile.x >= _size.x or tile.y >= _size.y:
+	if tile==_wet or tile.x < 0 or tile.y < 0 or tile.x >= _size.x or tile.y >= _size.y:
 		return false
 	return _passable[tile.x+tile.y*_size.x] != 0
 
@@ -153,8 +182,12 @@ func _carve(at: Vector2i, w: int, h: int, roundness: float) -> void:
 			if Vector2(float(i)/w,float(j)/h).length_squared() <= roundness:
 				_passable[x+y*_size.x] = 1
 
+func _plan() -> Array:
+	return LAIR_PLANS[_depth-4] if _depth>=4 else PLANS[_region][_depth-1]
+
 func _dungeon() -> void:
-	var plan = PLANS[_region][_depth-1]
+	var plan = _plan()
+	var corners = []
 	var horiz = _rng.randf() > 0.5
 	var vert = _rng.randf() > 0.5
 	var last: Vector2i
@@ -164,7 +197,7 @@ func _dungeon() -> void:
 			room += Vector2i(_vec(2 if _region > 1 else 1,2 if _region > 1 else 1))
 		if horiz: room.x = _size.x-1-room.x
 		if vert: room.y = _size.y-1-room.y
-		var big = (_depth==3 and i==plan.size()-1)
+		var big = (_depth>=3 and i==plan.size()-1)
 		var w = 9 if big else _rng.randi_range(4,6)
 		var h = 7 if big else _rng.randi_range(3,5)
 		var roundness = [2.0,1.64,1.03,1.34,1.18][_region]
@@ -175,7 +208,7 @@ func _dungeon() -> void:
 			for j in range(length):
 				var p = Vector2(last).lerp(Vector2(room),float(j)/length).round()
 				_carve(Vector2i(p),breadth,breadth,1.15)
-			if i%2 == 0 and i<plan.size()-1:
+			if i%2 == 0 and i<plan.size()-1 and _depth<=3:
 				# Pocket rooms for salvage off the main line.
 				var branch = Vector2(room-last).orthogonal().normalized()*_choose([-1,1])
 				var side = room+Vector2i((branch*8).round())
@@ -183,45 +216,17 @@ func _dungeon() -> void:
 				for j in range(8):
 					_carve(Vector2i(Vector2(room).lerp(Vector2(side),j/8.0)),1,1,2)
 				_carve(side,3,3,1.3)
-				for n in range(4):
-					_place(_choose(["crate","barrel","pot","relic"]),_at(side)+_vec(33,33))
+				corners.append([_at(side),3,3])
+		if i>0 and i<plan.size()-1: corners.append([_at(room),w,h])
 		route.append(_at(room))
 		last = room
 	start = route.front()
 	arena = route.back()
-	# Discard anything rolled before the path which landed across it.
-	for obj in props.duplicate():
-		if _near_route(obj.pos,37):
-			props.erase(obj)
-	_reindex()
 	for i in range(1,route.size()-1):
-		var p = route[i]
-		spawns.append(p)
-		if i%2 or _region>=2: _floor_marks.append(p)
-		# Spawn different decor by floor, away from the center line.
-		if _depth==2:
-			for offset in [Vector2(-47,32),Vector2(46,-37)]:
-				if not _near_route(p+offset,35): _place("relic",p+offset)
-		elif _depth==1:
-			for offset in [Vector2(-60,-6),Vector2(55,32)]:
-				if not _near_route(p+offset,35): _place(_choose(["barrel","pot","crate"]),p+offset)
-		# Each room has a landmark that can be knocked down for salvage.
-		for offset in [Vector2(0,-54),Vector2(77,-39),Vector2(-77,-39),Vector2(0,62)]:
-			var landmark = p+offset
-			if not _near_route(landmark,46) and _place("monument" if _depth>=2 or i%2==1 else "pillar",landmark):
-				break
-		# Pillars on the flanks and breakable alcove loot, never in the lane.
-		for x in [-1,1]:
-			for y in [-1,1]:
-				var at = p+Vector2(x*71,y*52)+_vec(7,5)
-				if not _near_route(at,35):
-					_place(_choose(["pillar","column","relic"]),at)
-	for i in range(380):
-		var p = Vector2(_rng.randi_range(18,int(bounds.end.x)-18),_rng.randi_range(18,int(bounds.end.y)-18))
-		if blocked(p,12) or p.distance_to(start)<66 or p.distance_to(arena)<138 or _near_route(p,39):
-			continue
-		var kind = _choose(["crate","barrel","pot","pot","rock","relic","column" if _depth>=2 else "barrel"])
-		_place(kind,p)
+		spawns.append(route[i])
+		if i%2 or _region>=2: _floor_marks.append(route[i])
+	for room in corners:
+		_furnish(room[0],room[1],room[2])
 	if _depth<3:
 		for side in [-1,1]:
 			for offset in [Vector2(57*side,-34),Vector2(57*side,34)]:
@@ -229,8 +234,45 @@ func _dungeon() -> void:
 		return
 	for angle in range(0,360,45):
 		var p = arena+Vector2(cos(deg_to_rad(angle))*166,sin(deg_to_rad(angle))*123)
-		if not _near_route(p,38):
-			_place("pillar",p)
+		if not _near_route(p,38): _place("pillar",p)
+
+func _furnish(center: Vector2,w: int,h: int) -> void:
+	# Trace out to a solid wall. Dress its edge as a wine store, ossuary,
+	# fungal cluster, foundry or crystal vein, leaving the center open.
+	var sets = [
+		["relic","crate","barrel","barrel","pot"],
+		["relic","relic","column","pot","pot"],
+		["relic","relic","relic","rock","rock"],
+		["rock","relic","column","barrel","crate"],
+		["relic","relic","rock","pillar","column"]
+	]
+	var stock = sets[_region]
+	if _depth==5: stock = ["crate","barrel","barrel","pot"]
+	if _depth==6: stock = ["relic","rock","rock"]
+	var clusters = 0
+	var first = _rng.randi_range(0,3)
+	for i in 4:
+		var out = Vector2(DIRS[(i+first)%4])
+		var along = out.orthogonal()
+		var foot = center+along*_rng.randi_range(-24,24)
+		var reach = w if out.x else h
+		for step in range(reach+2):
+			if blocked(foot+out*(TILE+10),0): break
+			foot += out*TILE
+		if _near_route(foot,39) or foot.distance_to(arena)<162 or foot.distance_to(start)<70: continue
+		if not blocked(foot+out*32,0): continue
+		foot -= out*9
+		if _near_route(foot,39): continue
+		var kind = "monument" if not clusters else _choose(stock)
+		if not _place(kind,foot): continue
+		clusters+=1
+		if out.y==-1 and _rng.randf()<0.64:
+			_webs.append(foot+Vector2(27,-30))
+		for j in [-1,1,-2,2]:
+			var at = foot+along*j*29-out*_rng.randi_range(0,9)
+			if not _near_route(at,32) and at.distance_to(arena)>144:
+				_place(_choose(stock),at)
+		if clusters==2 or w<4 or _rng.randf()<0.36: break
 
 func _near_route(p: Vector2, dist: float) -> bool:
 	for i in range(1,route.size()):
@@ -245,7 +287,7 @@ func _surface(entrances: Array) -> void:
 	# A web of linking tracks starts at four crossroads, so following a path
 	# takes you past crumbling buildings as often as an active threshold.
 	var phase = _rng.randf_range(-0.34,0.34)+_rng.randi_range(0,7)*TAU/8
-	var separation = _rng.randi_range(3,5)
+	var separation = 2 if entrances.size()>=3 else 4
 	var sites = []
 	var hubs = []
 	for i in range(4):
@@ -257,11 +299,12 @@ func _surface(entrances: Array) -> void:
 		var angle = phase+TAU*i/8+_rng.randf_range(-0.1,0.1)
 		var d = Vector2.from_angle(angle)
 		var at = start+(d*Vector2(881,664)).round()+_vec(52,31)
-		var slot = 0 if i==0 else (1 if i==separation else -1)
+		var slot = i/separation if i%separation==0 else -1
 		if slot>=0 and slot<entrances.size():
 			var dest = entrances[slot]
-			doors.append({"pos":at,"name":dungeon_names[dest],"region":dest})
-			_place(FACADES[dest],at-Vector2(0,42))
+			var title = dungeon_names[dest] if dest<5 else LAIRS[dest-5]
+			doors.append({"pos":at,"name":title,"region":dest})
+			_place(FACADES[dest],at-Vector2(0,42 if dest<5 else 34))
 		else:
 			_ruin(at)
 		sites.append(at)
@@ -325,14 +368,15 @@ func _surface(entrances: Array) -> void:
 				if _open(tile+d): dry += 1
 			if dry>=3:shallows.append(x+y*_size.x)
 	for index in shallows: _passable[index] = 1
+	if _region==2: _pond_footing()
 	_place("sign",start+Vector2(46,-34))
 	_place("post",start+Vector2(-61,24))
 	for door in doors:
 		var p = door.pos
-		for d in [-1,1]:
-			_place("post",p+Vector2(d*56,12))
-			_place(_choose(["crate","barrel","pot"]),p+Vector2(d*78,4))
-			_place(_choose(["rock","bush"]),p+Vector2(d*69,-36))
+		for side in [-1,1]:
+			if door.region<5: _place("post",p+Vector2(side*58,9))
+			_place(_choose(["rock","bush"]),p+Vector2(side*69,-29))
+			_place(_choose(["rock","bush"]),p+Vector2(side*86,4))
 		var v = (start-p).normalized()
 		_reserve_spawn(p+v*117)
 	for i in range(8):
@@ -346,30 +390,78 @@ func _surface(entrances: Array) -> void:
 	for i in range(8):
 		var p = start+Vector2.from_angle(i*TAU/8+phase)*_rng.randf_range(227,284)
 		_reserve_spawn(p.round())
-	# Hand-placed framing for the first clearing.
-	for offset in [Vector2(-279,-52),Vector2(-183,-97),Vector2(-127,143),
-		Vector2(-290,160),Vector2(140,166),Vector2(284,122),Vector2(86,-110)]:
-		var p = start+offset*Vector2(flip,1)
-		if not _forbidden(p,33): _place("tree",p)
-	for offset in [Vector2(95,51),Vector2(-97,46),Vector2(-115,37),Vector2(127,-67)]:
-		var p = start+offset*Vector2(flip,1)
-		if not _forbidden(p,22): _place(_choose(["crate","pot","barrel"]),p)
-	for i in range(1350):
-		var p = Vector2(_rng.randi_range(36,int(bounds.end.x)-36),_rng.randi_range(36,int(bounds.end.y)-36))
-		if _forbidden(p,30) or blocked(p,11): continue
-		var k = _choose(["tree","tree","tree","bush","bush","rock","crate","pot","barrel","column"])
-		if i < 392: k = "tree"
-		_place(k,p)
-		if k == "tree" and _rng.randf()<0.61:
-			var q = p+_vec(43,26)
-			if not _forbidden(q,18): _place("bush",q)
+	_woodland()
+
+func _pond_footing() -> void:
+	# A single submerged tile. Keep it wet in the art and open in collision.
+	# Follow its sloping pebble trail south to a dry spot for the return.
+	var best = INF
+	for y in range(8,_size.y-9):
+		for x in range(8,_size.x-8):
+			var tile = Vector2i(x,y)
+			if _open(tile) or not _open(tile+Vector2i.DOWN): continue
+			var p = _at(tile)
+			var dry = p+Vector2(0,48)
+			if blocked(dry,27) or _near_door(dry,132) or _near_ruin(dry,125): continue
+			if dry.distance_to(start)<177: continue
+			var score = absf(p.distance_to(start)-360)
+			for d in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP]:
+				if _open(tile+d): score+=270
+			if score<best:
+				_wet = tile
+				best = score
+	secret = _at(_wet)
+	shore = secret+Vector2(0,48)
+	_passable[_wet.x+_wet.y*_size.x] = 1
+
+func _woodland() -> void:
+	# Seed stands of related trees. Open glades stay clear between stands.
+	var openings = [start]
+	for i in 6:
+		var a = i*TAU/6+_rng.randf_range(-0.3,0.3)
+		openings.append(start+Vector2.from_angle(a)*_rng.randf_range(322,575))
+	for i in 176:
+		var p = Vector2(_rng.randi_range(65,int(bounds.end.x)-65),_rng.randi_range(65,int(bounds.end.y)-65))
+		if _forbidden(p,32) or blocked(p,12): continue
+		var open = true
+		for clearing in openings:
+			if p.distance_squared_to(clearing)<175*175: open=false
+		for center in _groves:
+			if p.distance_squared_to(center)<167*167: open=false
+		if not open: continue
+		_groves.append(p)
+		var kin = _choose(SPECIES[_region])
+		for j in range(31):
+			var dir = Vector2.from_angle(_rng.randf()*TAU)
+			var q = (p+dir*_rng.randf_range(0,134)*Vector2(1.12,0.76)).round()
+			if _forbidden(q,28): continue
+			if _place("tree",q,kin if j%3==0 else -1):
+				if j%4==0: _webs.append(q+Vector2(13,-21))
+				if j%2:
+					var near = q+_vec(38,24)
+					if not _forbidden(near,14): _place("bush",near)
+		if _groves.size()>=32: break
+	# Individual trees frame the first view. Low-growing native plants,
+	# flowers, stones and grass occupy the quieter spaces between woods.
+	for offset in [Vector2(-274,-52),Vector2(-178,-101),Vector2(-127,143),
+		Vector2(-285,153),Vector2(176,166),Vector2(284,122),Vector2(86,-110)]:
+		var p = start+offset
+		if not _forbidden(p,32): _place("tree",p)
+	for i in range(265):
+		var p = Vector2(_rng.randi_range(42,int(bounds.end.x)-42),_rng.randi_range(42,int(bounds.end.y)-42))
+		if _forbidden(p,19) or blocked(p,12): continue
+		var k = _choose(["bush","bush","rock","rock","tree"])
+		if _place(k,p):
+			for j in range(i%3):
+				var q = p+_vec(48,40)
+				if not _forbidden(q,16): _place(_choose(["bush","rock"]),q)
 
 func _ruin(at: Vector2) -> void:
 	ruins.append(at)
 	_place("ruin",at+Vector2(0,-41))
 	for side in [-1,1]:
 		_place(_choose(["bush","rock","column"]),at+Vector2(63*side,-28)+_vec(6,10))
-		_place(_choose(["pot","crate","rock","barrel"]),at+Vector2(45*side,15)+_vec(6,6))
+		_place(_choose(["bush","rock"]),at+Vector2(45*side,15)+_vec(6,6))
 
 func _near_ruin(p: Vector2, dist: float) -> bool:
 	for at in ruins:
@@ -380,7 +472,7 @@ func _reserve_spawn(p: Vector2) -> void:
 	# Leave the clearing calm until the player chooses a direction.
 	for offset in [Vector2.ZERO,Vector2(37,27),Vector2(-34,-28),Vector2(18,-37)]:
 		var q = (p+offset).round()
-		if q.distance_squared_to(start)<193*193 or blocked(q,28) or _near_door(q,85):
+		if q.distance_squared_to(start)<193*193 or blocked(q,28) or _near_door(q,85) or q.distance_to(shore)<103:
 			continue
 		var valid = true
 		for obj in props:
@@ -401,7 +493,7 @@ func _near_door(p: Vector2, dist: float) -> bool:
 	return false
 
 func _forbidden(p: Vector2, margin: float) -> bool:
-	if p.distance_squared_to(start) < pow(43+margin,2) or _near_door(p,58+margin) or _near_ruin(p,58+margin):
+	if p.distance_squared_to(shore)<76*76 or p.distance_squared_to(start) < pow(43+margin,2) or _near_door(p,58+margin) or _near_ruin(p,58+margin):
 		return true
 	if margin>=30 and absf(p.x-start.x)<60 and p.y>start.y and p.y<start.y+135:
 		return true
@@ -428,12 +520,7 @@ func _index(obj: Dictionary) -> void:
 	if not _groups.has(cell): _groups[cell] = []
 	_groups[cell].append(obj)
 
-func _reindex() -> void:
-	_groups.clear()
-	for obj in props:
-		_index(obj)
-
-func _place(kind: String, pos: Vector2) -> bool:
+func _place(kind: String, pos: Vector2, pick: int = -1, covering_prop: int = -1) -> bool:
 	var data = OBJECTS[kind]
 	var r = float(data[0])
 	if blocked(pos,r): return false
@@ -444,23 +531,59 @@ func _place(kind: String, pos: Vector2) -> bool:
 			var cell = bucket+Vector2i(x,y)
 			if not _groups.has(cell): continue
 			for obj in _groups[cell]:
+				if covering_prop>=0 and is_same(obj,props[covering_prop]): continue
 				var dist = r+obj.r+gap
-				if kind=="tree" and obj.kind=="tree": dist = 53
+				if kind=="tree" and obj.kind=="tree": dist = 41
 				if obj.pos.distance_squared_to(pos)<dist*dist: return false
 	var variant = _rng.randi_range(0,2)
+	if kind=="tree": variant = pick if pick>=0 else _choose(SPECIES[_region])
 	var tile = kind
 	if kind in ["tree","bush","relic","ruin"]:
 		tile = ("crown" if kind=="tree" else kind)+"%d_%d"%[_region,variant]
 	elif kind=="monument":
-		tile = ["upper","monument","lower"][_depth-1]+str(_region)
+		tile = ["upper","monument","lower","monument","upper","lower"][_depth-1]+str(_region)
+	elif kind in FACADES:
+		tile = kind+str(_region)
 	elif kind in ["pillar","column"]:
 		tile += str(_region)
-	elif kind in ["crate","pot","barrel","rock"]:
+	elif kind=="rock":
+		tile = ("strata" if _below else "outcrop")+"%d_%d"%[_region,variant]
+	elif kind in ["crate","pot","barrel"]:
 		tile += str(variant)
-	var obj = {"pos":pos.round(),"kind":kind,"hp":float(data[1]),"r":r,"variant":variant,"tile":tile}
+	var obj = {"pos":pos.round(),"kind":kind,"hp":float(data[1]),"r":r,"variant":variant,"tile":tile,"immutable":data[1]==9999}
+	if kind=="chest":
+		obj.merge({"opened":false,"hidden_by":-1,"reward":false})
 	props.append(obj)
 	_index(obj)
 	return true
+
+func _treasure() -> void:
+	if _depth>=4:
+		var offset = route[-2].direction_to(arena).orthogonal()*34
+		_place("chest",arena+offset)
+		props.back().reward = true
+		return
+	# Tuck the lid under foreground stones, shrubs and ordinary stores.
+	# Their stable prop index lets a restored area reveal the same chest.
+	var goal = 1 if _below else 3
+	var placed = []
+	var total = props.size()
+	var first = _rng.randi_range(0,total-1)
+	for n in total:
+		var idx = (first+n)%total
+		var obj = props[idx]
+		if obj.kind not in ["rock","bush","crate","barrel","column","relic","pot"]: continue
+		var hidden = _below or placed.size()<2
+		var peek = 12 if obj.kind in ["rock","bush","relic"] else 5
+		var p = obj.pos+Vector2(_choose([-1,1])*peek,-3) if hidden else obj.pos+Vector2(30,6)
+		if p.distance_to(start)<240 or p.distance_to(arena)<162 or _near_door(p,139): continue
+		if _below:
+			if _near_route(p,29): continue
+		elif _forbidden(p,18) or (not placed.is_empty() and p.distance_to(placed.front())<460): continue
+		if not _place("chest",p,-1,idx if hidden else -1): continue
+		if hidden: props.back().hidden_by = idx
+		placed.append(p)
+		if placed.size()>=goal: break
 
 func _tile_map() -> void:
 	for y in range(_size.y):
@@ -486,7 +609,7 @@ func _tile_map() -> void:
 					for i in range(4):
 						if _open(cell+DIRS[i]) and _open(cell+DIRS[(i+3)%4]):
 							_edges.append([Vector2(cell*TILE),ART["curve%d_%d"%[_region,i]]])
-					if _rng.randf() < 0.23:
+					if cell!=_wet and _rng.randf() < 0.23:
 						_pool_life.append([p,ART["pond%d_%d"%[_region,_rng.randi_range(0,2)]]])
 				elif not raised and _rng.randf()<0.042:
 					var room = true
@@ -497,8 +620,11 @@ func _tile_map() -> void:
 						_deep.append([p,ART["depth%d_%d"%[_region,_rng.randi_range(0,2)]]])
 				if not _below and _rng.randf() < 0.46:
 					_ripples.append(p+_vec(7,8))
-				if raised and _rng.randf() < 0.23:
-					_lamps.append(p)
+				if raised:
+					if _rng.randf() < 0.23:
+						_lamps.append(p)
+					elif _rng.randf()<0.37:
+						_friezes.append([p,ART["wall_detail%d_%d"%[_region,_rng.randi_range(0,2)]]])
 				if kind=="void" and _region==3:
 					shade = Color(0.6,0.53,0.58)
 					if _rng.randf()<0.14:_ripples.append(p+_vec(8,9))
@@ -525,7 +651,10 @@ func _tile_map() -> void:
 				if _rng.randf() < 0.07:
 					var accent = "sun" if _rng.randf()<0.45 else "shade"
 					_dust.append([p,ART[accent+str(_region)]])
-				if _rng.randf() < (0.54 if not _trail_cells.has(cell) else 0.12):
+				if not _trail_cells.has(cell) and _rng.randf()<0.115:
+					var k = posmod(int(sin(y*0.18+x*0.21)*3+cos(x*0.23)),4)
+					_shrubs[y].append([p+_vec(6,6),ART["flora%d_%d"%[_region,k]]])
+				elif _rng.randf() < (0.54 if not _trail_cells.has(cell) else 0.12):
 					var flower = _choose([0,0,0,1,2,2,3,4,4])
 					_shrubs[y].append([p+_vec(10,10),ART["tuft%d_%d"%[_region,flower]]])
 			if _below:
@@ -533,6 +662,7 @@ func _tile_map() -> void:
 				if _depth==1: shade *= Color(1.08,1.05,0.99)
 				if _depth==2: shade *= Color(0.92,1.02,1.12)
 				if _depth==3: shade *= DEEP_LIGHT[_region]
+				if _depth>=4: shade *= [Color(0.69,0.92,1.14),Color(1.01,0.83,0.74),Color(0.92,0.74,1.11)][_depth-4]
 			_tiles.append([ART[key],shade])
 
 func _stamp(c: CanvasItem,key: String,p: Vector2,anchor: Vector2,mod: Color = Color.WHITE) -> void:
@@ -556,10 +686,16 @@ func ground(c: CanvasItem,view: Rect2,t: float) -> void:
 		if ext.has_point(edge[0]):
 			c.draw_texture_rect_region(SHEET,Rect2(edge[0],edge[1].size),edge[1])
 	var expanded = view.grow(96)
+	for detail in _friezes:
+		if ext.has_point(detail[0]):
+			c.draw_texture_rect_region(SHEET,Rect2(detail[0]-Vector2(18,26),detail[1].size),detail[1])
 	for area in _deep:
 		if not expanded.has_point(area[0]):continue
 		var tint = Color(0.71,0.73,0.84,0.42 if _region!=3 else 0.75)
 		c.draw_texture_rect_region(SHEET,Rect2(area[0]-Vector2(48,40),area[1].size),area[1],tint)
+	for p in _groves:
+		if expanded.grow(45).has_point(p):
+			c.draw_texture_rect_region(SHEET,Rect2(p-Vector2(134,82),Vector2(268,164)),ART["gloom"],Color(0.48,0.71,0.86,0.58))
 	for p in _floor_marks:
 		if expanded.has_point(p):
 			_stamp(c,"floor_mark%d"%_region,p,Vector2(0.5,0.5),Color(1,1,1,0.58))
@@ -590,6 +726,8 @@ func ground(c: CanvasItem,view: Rect2,t: float) -> void:
 			if not _below:
 				p.x += round(sin(t*2+p.x*0.03+sin(p.y*0.3))*0.84)
 			c.draw_texture_rect_region(SHEET,Rect2(p-item[1].size/2,item[1].size),item[1])
+	if ext.has_point(secret):
+		_stamp(c,"wade",secret+Vector2(0,5),Vector2(0.5,0.5))
 	for lamp in _lamps:
 		if not ext.has_point(lamp): continue
 		var flicker = sin(t*11+lamp.x*4)*0.11+sin(t*6+lamp.y)*0.08
@@ -598,23 +736,35 @@ func ground(c: CanvasItem,view: Rect2,t: float) -> void:
 		c.draw_rect(Rect2(lamp-Vector2(2,7),Vector2(5,5)),_room_color)
 		c.draw_rect(Rect2(lamp-Vector2(1,9+round(flicker*9)),Vector2(2,6)),Color("fff2ce"))
 		_light(c,lamp,_region,124,0.84+flicker)
+	for p in _webs:
+		if not ext.has_point(p): continue
+		_stamp(c,"web",p,Vector2(0.5,0.5))
+		if not low_detail:
+			var bob = round(8+7*sin(t*1.6+p.x))
+			var at = p+Vector2(0,bob)
+			c.draw_line(p,at,Color("fff1d074"))
+			c.draw_circle(at,2,Color("211222"))
+			for i in [-1,1]:
+				c.draw_line(at,at+Vector2(3,-2*i),Color("211222"))
+				c.draw_line(at,at+Vector2(-3,-2*i),Color("211222"))
+			c.draw_rect(Rect2(at,Vector2.ONE),Color("ff765b"))
+	var tint_dust = Color(1,1,1,[0.78,0.34,0.56,0.69,0.62,0.47,0.51][_depth])
 	for item in _dust:
 		var p = item[0]
 		if not expanded.has_point(p): continue
 		if not _below: p += Vector2(sin(p.x+t*0.4)*12,cos(p.y+t*0.45)*5)
-		var tint = Color(1,1,1,[0.78,0.34,0.56,0.69][_depth])
-		c.draw_texture_rect_region(SHEET,Rect2((p-item[1].size/2).round(),item[1].size),item[1],tint)
-	if not _below:
+		c.draw_texture_rect_region(SHEET,Rect2((p-item[1].size/2).round(),item[1].size),item[1],tint_dust)
+	if not _below and not low_detail:
 		# Cast the canopy silhouettes onto the grass, behind actors and loot.
 		for obj in props:
 			if obj.hp<=0 or obj.kind!="tree" or not expanded.has_point(obj.pos): continue
 			var silhouette = ART[obj.tile]
 			var pos = obj.pos+Vector2(-17+round(sin(t*1.4+obj.pos.x)), -17)
 			c.draw_texture_rect_region(SHEET,Rect2(pos,Vector2(88,45)),silhouette,Color(0.06,0.17,0.28,0.25))
-	# Each entrance has a foundation in the ground even if its shelter breaks.
+	# A shallow worn patch, no repeated staircase underneath each entrance.
 	for door in doors:
-		if not expanded.has_point(door.pos):continue
-		_stamp(c,"threshold%d"%door.region,door.pos+Vector2(0,14),Vector2(0.5,1))
+		if not expanded.has_point(door.pos): continue
+		_stamp(c,"shadow1",door.pos-Vector2(0,4),Vector2(0.5,0.5))
 
 func prop(c: CanvasItem,obj: Dictionary,t: float) -> void:
 	var p = obj.pos
@@ -625,61 +775,50 @@ func prop(c: CanvasItem,obj: Dictionary,t: float) -> void:
 		p += Vector2(4.2*sin(98*shake),2.2*cos(75*shake)).normalized()*round(4*strength)
 		p = p.round()
 	var sway = round(sin(t*1.56+p.y*0.37+p.x*0.024)+sin(t*2.1+p.x*0.018)*0.42)
-	var player = focus
-	var fade = Color.WHITE
 	var anchor = Vector2(0.5,1)
 	var pulse = 0.74+0.09*sin(t*6.42+p.x)+0.08*sin(t*9.62+p.y)
+	var damage = ""
+	if not obj.immutable and obj.hp<OBJECTS[s][1]:
+		var ratio = obj.hp/OBJECTS[s][1]
+		damage = "_hit1" if ratio>0.64 else ("_hit2" if ratio>0.32 else "_hit3")
+	if not damage.is_empty() and s in ["tree","ruin","monument"]:
+		var debris = "timber" if s=="tree" or (_region==0 and s=="monument") else "rubble"
+		_stamp(c,"chips_"+debris+damage,obj.pos,Vector2(0.5,0.5))
 	if s=="ruin":
 		_stamp(c,"shadow2",p+Vector2(0,-2),Vector2(0.5,0.5))
-		if absf(player.x-p.x)<61 and player.y>p.y-90 and player.y<p.y+6: fade.a = 0.48
-		_stamp(c,obj.tile,p+Vector2(0,6),anchor,fade)
-		if obj.hp < OBJECTS[s][1]: _wear(c,obj,p+Vector2(-33,0),fade.a)
-		if obj.hp < OBJECTS[s][1]*0.55: _wear(c,obj,p+Vector2(35,-5),fade.a)
+		_stamp(c,obj.tile+damage,p+Vector2(0,6),anchor)
 		return
 	if s in FACADES:
-		p.y += 40
+		p.y += 40 if FACADES.find(s)<5 else 32
 		_stamp(c,"shadow2",p-Vector2(0,5),Vector2(0.5,0.5))
-		if absf(player.x-p.x)<58 and player.y>p.y-109 and player.y<p.y-38:
-			fade.a = 0.48
-		_stamp(c,obj.tile,p,anchor,fade)
-		if obj.hp < OBJECTS[s][1]:
-			_wear(c,obj,p-Vector2(33,24),fade.a)
-			if obj.hp < OBJECTS[s][1]*0.6: _wear(c,obj,p+Vector2(32,-19),fade.a)
-		var id = FACADES.find(s)
-		for side in [-1,1]:
-			var at = p+Vector2(side*(20 if id==0 else 32),-38)
-			_light(c,at,id,74,pulse)
+		_stamp(c,obj.tile,p,anchor)
 		return
-	if s == "tree":
+	if s=="tree":
 		_stamp(c,"shadow1",p+Vector2(6,-3),Vector2(0.5,0.5))
-		_stamp(c,"base%d_%d"%[_region,obj.variant],p+Vector2(0,3),anchor)
-		if obj.hp < OBJECTS[s][1]:
-			c.draw_line(p+Vector2(-6,-8),p+Vector2(5,-13),Color("391d2a"),3)
-			c.draw_line(p+Vector2(-6,-9),p+Vector2(4,-13),Color("ffa65f"),1)
-			c.draw_line(p+Vector2(-5,-10),p+Vector2(-5,-15),Color("f6d396"),1)
-		if absf(player.x-p.x)<43 and player.y>p.y-114 and player.y<p.y+8:
-			fade.a = 0.35
-		_stamp(c,obj.tile,p+Vector2(sway,-7),anchor,fade)
+		_stamp(c,"base%d_%d"%[_region,obj.variant]+damage,p+Vector2(0,3),anchor)
+		_stamp(c,obj.tile+damage,p+Vector2(sway,-7),anchor)
 		if _region==2 and obj.variant==2:
 			_light(c,p+Vector2(0,-60),2,68,pulse*0.36)
 		return
+	if s=="chest":
+		var hidden = obj.hidden_by>=0 and props[obj.hidden_by].hp>0
+		_stamp(c,"shadow0",p,Vector2(0.5,0.5))
+		# Depth sorting draws the stone or shrub over the chest. Destroying
+		# that object exposes the rest of the lid and enables interaction.
+		_stamp(c,"chest_open" if obj.opened else "chest",p+Vector2(0,3),anchor)
+		if not obj.opened and not hidden: _light(c,p-Vector2(0,13),0,54,pulse*0.52)
+		return
 	var small = s in ["pot","crate","barrel","sign","post"]
 	_stamp(c,"shadow0",p-Vector2(0,1),Vector2(0.5,0.5),Color(1,1,1,0.58 if small else 0.88))
-	if s=="bush":
-		p.x += sway
-	if not small and absf(player.x-p.x)<21 and player.y>p.y-41 and player.y<p.y+5:
-		fade.a = 0.54
-	if s=="monument" and absf(player.x-p.x)<32 and player.y>p.y-72 and player.y<p.y+5:
-		fade.a = 0.42
-	_stamp(c,obj.tile,p+Vector2(0,3),anchor,fade)
-	if obj.hp < OBJECTS[s][1]: _wear(c,obj,p-Vector2(0,4),fade.a)
+	if s=="bush": p.x += sway
+	_stamp(c,obj.tile+damage,p+Vector2(0,3),anchor)
 	if s=="monument" and (_region>=2 or _depth==3 or (_region==1 and _depth==1)):
 		_light(c,p+Vector2(0,-35),_region,99,pulse*0.82)
 		if _region==3 and _depth==2:
 			for i in range(4):
 				var phase = fposmod(t*21+i*7+p.x,30)
 				var flame = p+Vector2(round(sin(phase+i)*5)+i*5-10,-47-round(phase))
-				c.draw_rect(Rect2(flame,Vector2(1,2)),Color(_room_color,(1-phase/30.0)*fade.a))
+				c.draw_rect(Rect2(flame,Vector2(1,2)),Color(_room_color,1-phase/30.0))
 	if s=="post":
 		_light(c,p+Vector2(6,-26),0,77,pulse)
 	if s=="relic" and _region>=2:
@@ -687,21 +826,20 @@ func prop(c: CanvasItem,obj: Dictionary,t: float) -> void:
 	if s=="pillar":
 		_light(c,p+Vector2(0,-26),_region,44,pulse*0.67)
 
-func _wear(c: CanvasItem,obj: Dictionary,p: Vector2,alpha: float) -> void:
-	# Chips remain visible until the object is shattered, including on reload.
-	var deep = obj.hp < OBJECTS[obj.kind][1]*0.5
-	var path = PackedVector2Array([p+Vector2(-3,1),p+Vector2(1,-4),p+Vector2(-2,-5),p+Vector2(3,-12)])
-	if deep: path.append(p+Vector2(1,-17))
-	c.draw_polyline(path,Color(0.11,0.075,0.15,alpha),2)
-	c.draw_line(p+Vector2(-1,-7),p+Vector2(3,-12),Color(1,0.75,0.46,alpha*0.7),1)
-	if deep: c.draw_line(p+Vector2(0,-5),p+Vector2(6,-7),Color(0.12,0.07,0.1,alpha),1)
-
 func weather(c: CanvasItem,view: Rect2,t: float) -> void:
 	if _below:
 		c.draw_rect(view,Color(_sky,0.08))
 	elif _region==2:
 		c.draw_rect(view,Color("2a326627"))
-	# Haze drifts in world space with a small amount of parallax.
+	# Bands of shadow travel over the world. Different gusts drift and
+	# breathe out of phase. Two cheap texture layers replace noise shaders.
+	var span = view.size+Vector2(502,254)
+	for i in range(3 if low_detail else 7):
+		var origin = Vector2(i*563,i*353)+Vector2(t*(11+i*2),sin(t*0.31+i)*44)
+		var p = (origin-view.position*0.96).posmodv(span)+view.position
+		var strength = 0.33+sin(i*8+t*0.57)*0.09
+		if _region in [1,2]: strength *= 1.18
+		c.draw_texture_rect_region(SHEET,Rect2((p-Vector2(502,254)).round(),Vector2(502,254)),ART.gloom,Color(0.91,0.97,1,strength))
 	if not _below and _region in [0,1,4]:
 		for i in range(5):
 			var x = fposmod(i*211-view.position.x*0.76+t*6,965)-45+view.position.x
@@ -711,6 +849,7 @@ func weather(c: CanvasItem,view: Rect2,t: float) -> void:
 			wash.a = 0.047+sin(t*0.7+i)*0.019
 			c.draw_colored_polygon(PackedVector2Array([p,p+Vector2(width,0),p+Vector2(width-174,view.size.y),p+Vector2(-183,view.size.y)]),wash)
 	var count = 72 if _below else [52,65,159,127,72][_region]
+	if low_detail: count = count/2
 	var rain = not _below and _region==2
 	for i in range(count):
 		var layer = 0.68+float(i%8)*0.05
@@ -754,9 +893,9 @@ func weather(c: CanvasItem,view: Rect2,t: float) -> void:
 	for door in doors:
 		if not view.grow(55).has_point(door.pos): continue
 		var cleared = door.get("cleared",false)
-		var color = Color("67e2c4") if cleared else DUST[door.region]
+		var color = Color("67e2c4") if cleared else DUST[_region]
 		var p = door.pos+Vector2(0,-8)
-		_light(c,p,2 if cleared else door.region,77,0.85+0.12*sin(t*4))
+		_light(c,p,2 if cleared else _region,60,0.55+0.12*sin(t*4))
 		for i in 11:
 			var phase = fposmod(t*0.51+i*0.18,1.0)
 			var dx = cos(phase*5+i*2.11)*(15-8*phase)

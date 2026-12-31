@@ -12,6 +12,7 @@ func _initialize():
 	run.call_deferred()
 
 func prepare():
+	if g.kit.camps==0: g.kit.make("camp")
 	g.open_bag(true)
 	if g.mode!="camp": return
 	var kit = g.kit
@@ -53,7 +54,7 @@ func pilot(goal):
 	var clear_path = false
 	if nearest>115:
 		for obj in g.nearby:
-			if obj.hp>0 and g.pos.distance_to(obj.pos)<obj.r+12:
+			if not obj.immutable and obj.hp>0 and g.pos.distance_to(obj.pos)<obj.r+12:
 				target = obj.pos
 				clear_path = true
 				break
@@ -61,7 +62,7 @@ func pilot(goal):
 	if direction!=Vector2.ZERO: g.aim = direction
 	g.held_attack = nearest<172 or clear_path
 	if g.action=="" and nearest<66:
-		for move in ["sweep","slam","nova","whirl"]:
+		for move in [g.fight.special_id(g,false),g.fight.special_id(g,true),"nova","whirl"]:
 			if move in ["nova","whirl"] and not g.kit.ranks.has(move): continue
 			if g.cooldown.get(move,0)<=0:
 				g.fight.begin(g,move)
@@ -102,10 +103,19 @@ func run():
 
 func traverse():
 	g.rng.seed = 31337
-	g.travel(0,false)
-	prepare()
+	g.travel(3,false)
+	g.wards = [5,6,7]
+	g.kit.xp = 75
+	# Supply the expedition with camp kits using actual gathering rolls.
+	var rolls = g.rng.state
+	for obj in g.world.props:
+		if obj.kind in ["bush","tree","rock"]:
+			g.fight.break_prop(g,obj,160)
+			if g.kit.make("camp") and g.kit.camps>=3: break
+	g.rng.state = rolls
 	g.pos = g.world.doors[0].pos
 	g.interact()
+	prepare()
 	for depth in range(1,4):
 		if not g.below or g.depth!=depth: return false
 		var gate = 1
@@ -118,7 +128,7 @@ func traverse():
 			last_gate = gate-1
 			if frame%10==0 and g.interactable().get("type")=="take":
 				g.interact()
-			if frame%30==0 and g.safe() and (g.hp<63 or g.kit.xp>=100 or (g.boss and gate==g.world.route.size()-1 and not g.rested)):
+			if frame%30==0 and g.safe() and (g.hp<63 or g.kit.xp>=185 or (g.boss and gate==g.world.route.size()-1 and not g.rested)):
 				prepare()
 			pilot(goal)
 		print(g.world.floor_name,"  seconds ",(frame-start)/30,"  foes ",g.kills,"  damage taken ",damage_taken,"  HP ",g.hp,"  unspent XP ",g.kit.xp)

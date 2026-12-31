@@ -25,9 +25,9 @@ func key(code,down=true):
 	e.pressed = down
 	g._input(e)
 
-func click():
+func click(button=MOUSE_BUTTON_LEFT):
 	var e = InputEventMouseButton.new()
-	e.button_index = MOUSE_BUTTON_LEFT
+	e.button_index = button
 	e.position = Vector2(1150,42)
 	e.pressed = true
 	g._input(e)
@@ -53,18 +53,20 @@ func run():
 	var controls = g.controls
 	move(Vector2(310,0))
 	move(Vector2(-3,0))
-	check(g.look==Vector2.LEFT and g.aim==Vector2.LEFT,"Instant reversal on right half of screen")
+	check(g.aim==Vector2.RIGHT,"Tiny backward motion cannot flip aim")
+	move(Vector2(-35,0))
+	check(g.look==Vector2.LEFT and g.aim==Vector2.LEFT,"Committed reversal")
 	move(Vector2.DOWN)
 	move(Vector2.ZERO)
 	check(g.look==Vector2.LEFT,"Ignore tiny movements and synthetic zeroes")
 	move(Vector2.DOWN)
-	check(g.look==Vector2.DOWN,"Count slow intentional motion")
-	move(Vector2(-9,-9))
+	check(g.aim.y>0 and g.aim.x<-.98,"Count slow intentional motion")
+	move(Vector2(-38,-38))
 	var diagonal = Vector2(-1,-1).normalized()
 	check(g.aim.is_equal_approx(diagonal),"Free diagonal aim")
 	advance(20)
 	check(g.pos==start and g.camera_target()==center and g.look.is_equal_approx(diagonal),"No camera pull or drift at rest")
-	for menu in [KEY_V,KEY_M,KEY_B,KEY_H,KEY_C,KEY_P]:
+	for menu in [KEY_V,KEY_M,KEY_B,KEY_K,KEY_H,KEY_C,KEY_P]:
 		g.mouse = Vector2(112,600)
 		key(menu)
 		check(g.mouse==MID and g.mode!="play","Center menu "+str(menu))
@@ -94,9 +96,9 @@ func run():
 		g.shots.clear()
 		g.cooldown.clear()
 		g.kit.gear.weapon = g.kit.Catalog.weapon(kind,0)
-		move(Vector2.LEFT*6)
+		move(Vector2.LEFT*42)
 		click()
-		move(Vector2.RIGHT*4)
+		move(Vector2.RIGHT*42)
 		var cross = g.controls.crosshair_point(g)
 		check(cross==MID+Vector2(192,-12),"Reticle alignment "+kind)
 		advance(18)
@@ -117,15 +119,50 @@ func run():
 	check(g.pos.distance_to(expected)<0.1 and g.look==Vector2.RIGHT,"Blink lands at selected location and restores heading")
 	g.pos = start
 	g.cooldown.clear()
-	move(Vector2.LEFT*11)
+	move(Vector2.LEFT*42)
 	key(KEY_3)
 	advance(20)
 	check(g.pos.distance_to(start+Vector2.LEFT*100)<0.1,"Normal Blink still follows aim")
 	key(KEY_SPACE)
-	move(Vector2.UP*11)
+	move(Vector2.UP*42)
 	check(g.look==Vector2.LEFT and g.aim==Vector2.UP,"Dash direction stays committed")
 	advance(20)
 	check(g.look==Vector2.UP,"Resume new heading after dash")
+	for weapon in g.fight.WEAPONS:
+		g.kit.gear.weapon = g.kit.Catalog.weapon(weapon,0)
+		for heavy in [false,true]:
+			g.cooldown.clear()
+			click(MOUSE_BUTTON_RIGHT if heavy else MOUSE_BUTTON_MIDDLE)
+			check(g.action==g.fight.special_id(g,heavy),"Mouse attack "+weapon)
+			advance(45)
+	g.kit.gear.weapon = g.kit.Catalog.weapon("staff",0)
+	g.cooldown.clear()
+	g.fx.offset = g.HALF-g.pos
+	key(KEY_TAB)
+	move(Vector2(-74,36))
+	var gravity_target = g.fight.moves.gravity_end(g,g.ground_target())
+	click(MOUSE_BUTTON_MIDDLE)
+	key(KEY_TAB,false)
+	advance(21)
+	check(g.fight.moves.well.pos.distance_to(gravity_target)<0.1,"Staff stores target on press")
+	advance(38)
+	g.mode = "settings"
+	g.options.selected = 1
+	key(KEY_ENTER)
+	key(KEY_R)
+	check(g.options.waiting,"Summon key cannot be taken over")
+	key(KEY_X)
+	check(g.options.binding==KEY_X,"Custom crowd control key")
+	g.mode = "play"
+	g.cooldown.clear()
+	key(KEY_X)
+	check(g.action==g.fight.special_id(g,false),"Custom key used")
+	var last_angle = 0
+	for profile in 3:
+		controls.clear_stroke()
+		var nudge = controls.direction(Vector2(0,4),120,Vector2.RIGHT,profile,true)
+		check(nudge.angle()>last_angle and nudge.angle()<0.08,"Precision profile")
+		last_angle = nudge.angle()
 	print("Control checks completed with ",failures," failures.")
 	g.free()
 	await process_frame

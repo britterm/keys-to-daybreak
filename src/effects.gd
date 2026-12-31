@@ -18,8 +18,10 @@ func tag(at,text,color):
 		if other.pos.distance_to(pos)<10: pos.y -= 9
 	tags.append({"pos":pos,"text":text,"color":color,"ttl":0.64})
 
+var spark_limit = 300
+
 func burst(p,color,count,speed):
-	for i in mini(count,300-sparks.size()):
+	for i in mini(count,spark_limit-sparks.size()):
 		var v = Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(speed*0.3,speed)
 		sparks.append({"p":p,"vel":v+UP*speed*0.45,"size":rng.randi_range(1,3),"ttl":rng.randf_range(0.18,0.52),"color":color.lightened(rng.randf_range(-0.26,0.42))})
 
@@ -104,16 +106,17 @@ func draw_world(g):
 	offset = (g.HALF-g.cam+Vector2.from_angle(g.t*87.0)*g.shake).round()
 	g.draw_set_transform(offset*2,0,Vector2(2,2))
 	var view = Rect2(-offset,g.HALF*2)
-	g.world.focus = g.pos
+	spark_limit = 110 if g.options.low else 300
+	g.world.prepare(g)
 	g.world.ground(g,view,g.t)
 	fractures.ground(g,view)
 	if g.below:
 		portal(g,g.world.start,g.MINT)
-		if g.region in g.aspects:
+		if g.region in g.aspects or (g.lair() and g.depth+1 in g.wards):
 			portal(g,g.world.arena,g.GOLD)
 		elif g.depth<g.FLOORS:
 			descent(g,g.world.arena)
-	if g.camp!=null: fire(g,g.camp)
+	if g.camp!=null: preload("res://src/tent.gd").draw(g,g.camp)
 	var actors = [[g.pos.y,0,null]]
 	for obj in g.world.props:
 		if obj.hp>0 and view.grow(136).has_point(obj.pos):
@@ -125,16 +128,26 @@ func draw_world(g):
 	for item in g.drops:
 		if view.grow(24).has_point(item.pos): actors.append([item.pos.y,3,item])
 	actors.sort_custom(func(a,b): return a[0]<b[0])
+	var subjects = []
 	for a in actors:
 		var obj = a[2]
 		match a[1]:
 			0:
 				if g.invulnerable>0.1 and g.invulnerable<0.54:
 					g.draw_arc(g.pos+UP*9,16,g.t*9,g.t*9+4,20,Color(g.MINT,0.7),1.25)
-				g.art.hero(g,g.pos,g.look,g.t,g.motion.length()>0,g.action,clampf(g.act_time/g.act_len,0,1),g.kit.gear)
-			1: g.world.prop(g,obj,g.t)
-			2: creature(g,obj)
+				if g.mode=="dying":
+					g.scenes.fallen(g)
+				else:
+					g.art.hero(g,g.pos,g.look,g.t,g.motion.length()>0,g.action,clampf(g.act_time/g.act_len,0,1),g.kit.gear)
+					if g.kit.bandage_time>0:
+						g.draw_arc(g.pos+UP*11,20,-PI/2,TAU*(1-g.kit.bandage_time/3)-PI/2,36,g.MINT,2)
+				subjects.append([g.pos,12,32,0])
+			1: g.world.draw_prop(g,obj,g.t,subjects)
+			2:
+				creature(g,obj)
+				if obj.kind!="hare": subjects.append([obj.pos,13 if obj.boss else 7,24 if obj.boss else 16,obj.phase])
 			3: drop(g,obj)
+	g.fight.draw_fx(g)
 	for s in g.shots:
 		var p = s.pos+UP*6
 		var c = g.RED if s.hostile else g.fight.COLORS[s.element]
@@ -155,6 +168,7 @@ func draw_world(g):
 		g.draw_rect(Rect2(s.p.round(),Vector2.ONE*s.size),Color(s.color,minf(s.ttl*7,1)))
 	g.world.weather(g,view,g.t)
 	g.draw_set_transform(Vector2.ZERO)
+	if g.below: g.world.darkness(g)
 	for label in tags:
 		var p = ((label.pos+offset)*2).round()
 		var alpha = minf(label.ttl*5,1)
@@ -289,28 +303,3 @@ func paint(g,s):
 			g.draw_arc(p,r,a,b,32,color,3*(1-k))
 			g.draw_arc(p,r+2,a+0.14,b-0.12,32,Color(g.WHITE,1-k),1.2)
 			g.draw_arc(p,r-10,a+0.3,b,32,color,1)
-
-func fire(g,at):
-	var p = at+Vector2(-28,-10)
-	g.draw_circle(p,24,Color("15212e66"))
-	for i in 29:
-		var w = (5+i*0.52)
-		g.draw_rect(Rect2(p+Vector2(-w,-28+i),Vector2(w*2+22,2)),Color("49302e"))
-		g.draw_rect(Rect2(p+Vector2(-w+2,-28+i),Vector2(w*2+17,1)),Color("ab5936") if i>2 else g.GOLD)
-		g.draw_rect(Rect2(p+Vector2(-w+3,-28+i),Vector2(w*1.45,1)),Color("e68a46"))
-		g.draw_rect(Rect2(p+Vector2(18-w*0.66,-28+i),Vector2(w*1.34,1)),g.INK if i>6 else g.GOLD)
-	g.draw_line(p+Vector2(17,-26),p+Vector2(-23,0),Color("ffe095"),1)
-	for i in [0,1,2]:
-		g.draw_line(p+Vector2(-i*11+17,-28),p+Vector2(-i*11,-1),Color("823f34"),1)
-	p = at+Vector2(24,2)
-	for i in 4: g.draw_circle(p,32-i*6,Color("ffac46",0.07+i*0.022))
-	for i in 9:
-		var at_stone = p+Vector2.from_angle(i*TAU/9)*Vector2(10,5)
-		g.draw_circle(at_stone,3,Color("573f40"))
-		g.draw_circle(at_stone+UP,2,Color("bc9071"))
-	for i in 7:
-		var v = Vector2(i*1.5-4,0)
-		var h = 5+sin(g.t*13+i)*3+(3-abs(i-3))*3
-		g.draw_line(p+v,p+v+UP*h,Color("ff6330"),2)
-		g.draw_line(p+v,p+v+UP*h*0.62,Color("ffdf5a"),2)
-		g.draw_rect(Rect2(p+v+UP*fposmod(g.t*24+i*9,27),Vector2(1,2)),g.WHITE)

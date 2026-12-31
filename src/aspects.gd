@@ -149,7 +149,7 @@ func _card(g,ui,i,selected):
 	var tint = HUES[i]
 	var rim = GOLD if selected else (tint if won else SLATE)
 	ui.box(g,r,INK.lerp(tint,0.115 if won else 0.04),rim,selected)
-	g.draw_texture_rect(_landscapes[i],Rect2(p+Vector2.ONE*2,Vector2(148,178)),false)
+	g.draw_texture_rect(_landscapes[i],Rect2(p+Vector2.ONE*6,Vector2(140,174)),false)
 	for j in 10:
 		var v = fposmod(g.age*0.24+j*0.787,1.0)
 		var spot = p+Vector2(12+fposmod(j*31+sin(j+v*7)*6,128),156-v*122)
@@ -158,7 +158,7 @@ func _card(g,ui,i,selected):
 	g.art.monster(g,Vector2.ZERO,g.ASPECTS[i],Vector2.RIGHT,g.age+2.7*i,false,"",0,0)
 	g.draw_set_transform(Vector2.ZERO)
 	if not won:
-		g.draw_rect(Rect2(p+Vector2.ONE*2,Vector2(148,178)),Color("090e21",0.18 if selected else 0.35))
+		g.draw_rect(Rect2(p+Vector2.ONE*6,Vector2(140,174)),Color("090e21",0.18 if selected else 0.35))
 	g.draw_line(p+Vector2(2,180),p+Vector2(150,180),rim,1)
 	g.draw_circle(Vector2(c.x,p.y+180),18,INK)
 	g.draw_arc(Vector2(c.x,p.y+180),17,0,TAU,24,rim,1.5)

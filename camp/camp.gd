@@ -3,7 +3,10 @@ extends RefCounted
 
 const Catalog = preload("res://camp/catalog.gd")
 const CampPanel = preload("res://camp/panel.gd")
+const Supplies = preload("res://camp/supplies.gd")
 const CAPACITY := 15
+const BANDAGE_SECONDS := 3.0
+const BANDAGE_CD := 6.0
 
 var gear:Dictionary = {}
 var bag:Array = []
@@ -13,6 +16,15 @@ var ranks:Dictionary = {}
 var dropped:Dictionary = {}
 var at_camp := false
 var skills := false
+var crafting := false
+var recipe := "bandage"
+var materials := {}
+var stock := {}
+var buffs := {}
+var camps:int
+var bandages:int
+var bandage_time := 0.0
+var bandage_cd := 0.0
 var selected_slot := "weapon"
 var selected_index := -1
 var ring_target := "ring1"
@@ -35,11 +47,29 @@ func reset() -> void:
 	ranks = {}
 	dropped = {}
 	skill = "dash"
+	_unpack_supplies({})
 	opened(false)
 
 
 func pack() -> Dictionary:
-	return {"gear":gear, "bag":bag, "xp":xp, "parts":parts, "ranks":ranks}.duplicate(true)
+	return {"gear":gear, "bag":bag, "xp":xp, "parts":parts, "ranks":ranks, "camps":camps,
+		"bandages":bandages, "bandage_cd":bandage_cd, "materials":materials,
+		"stock":stock, "buffs":buffs}.duplicate(true)
+
+
+func _unpack_supplies(data:Dictionary) -> void:
+	materials = {"fiber":0,"timber":0,"stone":0,"ichor":0}
+	stock = {"oil":0,"hide":0,"tea":0}
+	buffs = {"oil":0.0,"hide":0.0,"tea":0.0}
+	materials.merge(data.get("materials",{}),true)
+	stock.merge(data.get("stock",{}),true)
+	buffs.merge(data.get("buffs",{}),true)
+	camps = data.get("camps",1)
+	bandages = data.get("bandages",1)
+	bandage_cd = data.get("bandage_cd",0.0)
+	# An interrupted cast never spends a bandage, including when quitting.
+	bandage_time = 0.0
+	recipe = "bandage"
 
 
 func unpack(data:Dictionary) -> void:
@@ -48,9 +78,109 @@ func unpack(data:Dictionary) -> void:
 	xp = data.xp
 	parts = data.parts
 	ranks = data.ranks.duplicate()
+	_unpack_supplies(data)
 	dropped = {}
 	skill = "dash"
 	opened(false)
+
+
+func gather(g,kind:String,enemy:bool) -> void:
+	if enemy and kind=="hare":
+		return
+	var drops = [["ichor",0.18,1]] if enemy else Supplies.FINDS.get(kind,[])
+	for roll in drops:
+		if g.rng.randf() >= roll[1]:
+			continue
+		var id:String = roll[0]
+		materials[id] += roll[2]
+		var material = Supplies.MATERIALS[id]
+		g.fx.tag(g.pos, "+%d %s" % [roll[2],material[0]], material[1])
+
+
+func count(id:String) -> int:
+	if id=="camp": return camps
+	if id=="bandage": return bandages
+	return stock[id]
+
+
+func can_make(id:String) -> bool:
+	var cost = Supplies.RECIPES[id].requires
+	for material in cost:
+		if materials[material] < cost[material]:
+			return false
+	return true
+
+
+func make(id:String) -> bool:
+	if not can_make(id):
+		return false
+	var cost = Supplies.RECIPES[id].requires
+	for material in cost:
+		materials[material] -= cost[material]
+	match id:
+		"bandage": bandages += 1
+		"camp": camps += 1
+		_: stock[id] += 1
+	return true
+
+
+func use_bandage(g) -> bool:
+	if bandage_time > 0.0 or g.hp <= 0.0:
+		return false
+	if bandages <= 0:
+		g.say("Out of bandages. Craft one with 3 fiber.",g.GOLD)
+	elif g.hp >= g.stats.hp:
+		g.say("Already at full health.")
+	elif bandage_cd > 0.0:
+		g.say("Bandage ready in %d s" % ceili(bandage_cd),g.GOLD)
+	else:
+		bandage_time = BANDAGE_SECONDS
+		g.sound.play("click")
+		return true
+	return false
+
+
+func cancel_bandage(g) -> void:
+	if bandage_time <= 0.0: return
+	bandage_time = 0.0
+	g.fx.tag(g.pos,"Interrupted",g.GOLD)
+
+
+func _remaining(timer:float,dt:float) -> float:
+	# Clear floating-point residue on the last tick of a timed effect.
+	return 0.0 if timer-dt<0.000001 else timer-dt
+
+
+func tick(g,dt:float) -> void:
+	for id in buffs:
+		if buffs[id] > 0.0:
+			buffs[id] = _remaining(buffs[id],dt)
+			if buffs[id] == 0.0:
+				g.stats = stats()
+	bandage_cd = _remaining(bandage_cd,dt)
+	if bandage_time <= 0.0: return
+	var before := bandage_time
+	bandage_time = _remaining(bandage_time,dt)
+	if ceili(before*5)>ceili(bandage_time*5):
+		g.fx.burst(g.pos-Vector2(0,5),g.MINT,3,16)
+	if bandage_time > 0.0: return
+	var healed:float = minf(40.0,g.stats.hp-g.hp)
+	if healed <= 0.0: return
+	g.hp += healed
+	bandages -= 1
+	bandage_cd = BANDAGE_CD
+	g.fx.tag(g.pos,"+%d HP" % roundi(healed),g.MINT)
+	g.fx.burst(g.pos-Vector2(0,7),g.MINT,16,32)
+	g.fx.ring(g.pos,19,g.MINT)
+	g.sound.play("take")
+
+
+func buff_label() -> String:
+	var labels := PackedStringArray()
+	for id in buffs:
+		if buffs[id] > 0.0:
+			labels.append("%s %ds" % [Supplies.RECIPES[id].tag,ceili(buffs[id])])
+	return "  ·  ".join(labels)
 
 
 func loot(rng:RandomNumberGenerator, level:int, rare:bool) -> Dictionary:
@@ -67,22 +197,37 @@ func take(item:Dictionary) -> bool:
 func stats() -> Dictionary:
 	var values = {"hp":100.0 + ranks.get("vigor",0) * 12.0, "speed":1.0 + ranks.get("fleet",0) * 0.05,
 		"power":1.0 + ranks.get("might",0) * 0.08, "armor":ranks.get("guard",0) * 0.04,
-		"haste":1.0 + ranks.get("tempo",0) * 0.06, "dash":1.0 - ranks.get("dash",0) * 0.05, "crit":0.05}
+		"haste":1.0 + ranks.get("tempo",0) * 0.06, "dash":1.0 - ranks.get("dash",0) * 0.05, "crit":0.05,"light":0.0}
+	if buffs.oil > 0.0:
+		values.power += 0.2
+		values.light += 40.0
+	if buffs.hide > 0.0:
+		values.armor += 0.15
+	if buffs.tea > 0.0:
+		values.speed += 0.18
+		values.haste += 0.12
 	for item in gear.values():
 		var bonuses = Catalog.bonuses(item)
 		for key in bonuses:
 			values[key] += bonuses[key]
 	values.armor = minf(0.65, values.armor)
 	values.crit = minf(1.0, values.crit)
+	values.light = minf(160.0, values.light)
 	return values
 
 
 func opened(is_camp:bool) -> void:
 	at_camp = is_camp
 	skills = false
+	crafting = false
 	_select_slot("weapon")
 	if not is_camp and not bag.is_empty():
 		_select_item(bag.size()-1)
+
+
+func open_craft() -> void:
+	opened(false)
+	crafting = true
 
 
 func _select_slot(slot:String) -> void:
@@ -165,9 +310,22 @@ func _act(action:String) -> String:
 	match action:
 		"close":
 			return "close"
-		"skills","items":
+		"skills","items","craft":
 			skills = action == "skills"
+			crafting = action == "craft"
 			return "click"
+		"make":
+			return "buy" if crafting and make(recipe) else ""
+		"use":
+			if not crafting or count(recipe)==0 or recipe=="camp":
+				return ""
+			if recipe=="bandage":
+				return "bandage" if bandage_cd<=0 and bandage_time<=0 else ""
+			if buffs[recipe] > 0.0:
+				return ""
+			stock[recipe] -= 1
+			buffs[recipe] = 60.0
+			return "buy"
 		"drop":
 			if not skills and selected_index >= 0:
 				dropped = bag.pop_at(selected_index)
@@ -211,7 +369,16 @@ func handle(event:InputEvent, mouse:Vector2) -> String:
 		if event.keycode == KEY_ESCAPE:
 			return "close"
 		if event.keycode == KEY_TAB:
-			return _act("items" if skills else "skills")
+			return _act("items" if crafting else ("craft" if skills else "skills"))
+		if crafting:
+			var ids := Supplies.RECIPES.keys()
+			match event.keycode:
+				KEY_LEFT,KEY_UP: recipe = ids[posmod(ids.find(recipe)-1,ids.size())]
+				KEY_RIGHT,KEY_DOWN: recipe = ids[posmod(ids.find(recipe)+1,ids.size())]
+				KEY_ENTER,KEY_KP_ENTER: return _act("make")
+				KEY_SPACE: return _act("use")
+				_: return ""
+			return "click"
 		if event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
 			return _act("train" if skills else "equip")
 		var directions := {KEY_LEFT:Vector2i.LEFT, KEY_RIGHT:Vector2i.RIGHT, KEY_UP:Vector2i.UP, KEY_DOWN:Vector2i.DOWN}
@@ -232,7 +399,13 @@ func handle(event:InputEvent, mouse:Vector2) -> String:
 			return "click"
 	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		return ""
-	if skills:
+	if crafting:
+		var ids := Supplies.RECIPES.keys()
+		for i in ids.size():
+			if CampPanel.recipe_rect(i).has_point(mouse):
+				recipe = ids[i]
+				return "click"
+	elif skills:
 		for row in range(3):
 			for col in range(3):
 				if CampPanel.skill_rect(row,col).has_point(mouse):

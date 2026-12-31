@@ -22,12 +22,27 @@ func run():
 	game.available = false
 	await snap("title")
 	game.prior = "title"
+	game.mode = "settings"
+	await snap("options13")
 	game.mode = "help"
 	await snap("help")
 	game.kit.reset()
 	game.rng.seed = 89
 	game.travel(0,false)
 	await snap("first")
+	game.mode = "craft"
+	game.kit.open_craft()
+	await snap("craft13")
+	game.mode = "play"
+	var spot = game.world.props.filter(func(o):return o.kind=="tree" and game.world.bounds.grow(-326).has_point(o.pos))[4].pos
+	game.pos = spot-Vector2(0,30)
+	game.cam = game.pos
+	game.refresh()
+	game.fight.spawn(game,"wolf",spot-Vector2(13,7))
+	await snap("mask0")
+	game.t += 0.14
+	await snap("mask")
+	game.travel(0,false)
 	game.chapter = 0
 	game.run_time = 22
 	game.open_bag(true)
@@ -80,6 +95,7 @@ func run():
 	game.mode = "map"
 	await snap("seen")
 	game.mode = "play"
+	game.wards = [5,6,7]
 	game.interact()
 	var dungeon = game.region
 	game.aspects = [dungeon]
@@ -96,6 +112,12 @@ func run():
 	await snap("new")
 	game.aspects = []
 	for i in 5:
+		game.travel(i,true,4)
+		game.pos = game.world.arena-Vector2(63,8)
+		game.cam = game.pos
+		game.refresh()
+		await snap("spirit"+str(i))
+		game.wards = [5,6,7]
 		game.travel(i,true,1)
 		game.pos = game.world.arena+Vector2(-80,5)
 		game.cam = game.pos
@@ -127,4 +149,16 @@ func run():
 	await snap("fear")
 	game.finish(true)
 	await snap("won")
+	game.travel(2,false)
+	game.scenes.enter_office(game)
+	await snap("studio")
+	game.mode="note"
+	await snap("letter")
+	game.mode="play"
+	game.finish(false)
+	game.scenes.collapse(game,.7)
+	await snap("fall")
+	game.scenes.collapse(game,1.5)
+	game.death_time=1
+	await snap("lost")
 	quit()

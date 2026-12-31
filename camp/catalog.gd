@@ -39,7 +39,7 @@ const TIPS := {
 	"crossbow":"Heavy bolts interrupt small foes.",
 	"gun":"Fires three pellets with heavy recoil.",
 	"fire":"Burn frozen enemies to trigger Steam.",
-	"frost":"Freeze a crowd, then Slam to shatter.",
+	"frost":"Freeze a crowd, then Whirl to shatter.",
 	"lightning":"Lightning arcs to two nearby foes."
 }
 const MAGIC_COLOR := {"fire":Color("ff824b"), "frost":Color("72e8fd"), "lightning":Color("cf9aff")}
@@ -69,17 +69,17 @@ const RINGS := [
 	["Jade ring", "Swallowtail", Color("79d579"), "speed", 0.05],
 	["Amethyst ring", "Hourglass", Color("d9a3ff"), "haste", 0.065]
 ]
-const LABELS := {"hp":"Health", "armor":"Armor", "power":"Power", "crit":"Critical", "haste":"Attack speed", "speed":"Run speed"}
+const LABELS := {"hp":"Health", "armor":"Armor", "power":"Power", "crit":"Critical", "haste":"Attack speed", "speed":"Run speed", "light":"Light radius"}
 const PATHS := [["dash","blink","fleet"], ["vigor","nova","guard"], ["might","whirl","tempo"]]
 # Costs per rank, prerequisite, effect, tactical note, hotkey.
 const SKILLS := {
-	"dash": ["Dash", [100,180,290,425,575], "", "Shorten the delay between dashes by 5% per rank.", "Dash through a swarm as its attacks land, then turn to Sweep.", "Space"],
+	"dash": ["Dash", [100,180,290,425,575], "", "Shorten the delay between dashes by 5% per rank.", "Dash through a swarm as it strikes, then turn and mark the pack with a control attack.", "Space"],
 	"blink": ["Blink", [225], "dash", "Teleport forward and shock nearby enemies with lightning.", "Pierce a shocked foe with a spear or arrow to trigger Surge.", "3"],
 	"fleet": ["Fleetfoot", [145,260,390], "dash", "Increase your running speed by 5% per rank.", "Circle the pack to draw scattered enemies together.", ""],
-	"vigor": ["Vigor", [100,185,315,460], "", "Increase your maximum health by 12 per rank.", "A larger reserve lets you stay close enough to land a Slam.", ""],
+	"vigor": ["Vigor", [100,185,315,460], "", "Increase your maximum health by 12 per rank.", "A larger reserve buys time to escape a close fight and bandage your wounds.", ""],
 	"nova": ["Frost Nova", [210], "vigor", "Freeze enemies in a circle around you.", "Freeze a swarm in place, then use Whirl to shatter it.", "1"],
 	"guard": ["Iron Skin", [155,275,415], "vigor", "Block an extra 4% of incoming damage per rank, up to 65% total armor.", "Combine this with plate armor when foes are hard to dodge.", ""],
-	"might": ["Might", [110,210,345,490], "", "Increase attack power by 8% per rank.", "Use Q to Sweep enemies together and E to Slam the group for extra damage.", ""],
+	"might": ["Might", [110,210,345,490], "", "Increase attack power by 8% per rank.", "Mark foes with a control attack, then land your heavy attack before the mark fades.", ""],
 	"whirl": ["Whirl", [225], "might", "Spin your weapon through nearby foes three times.", "Pair with Frost Nova to shatter frozen enemies.", "2"],
 	"tempo": ["Tempo", [145,260,390], "might", "Attack 6% faster per rank.", "Faster attacks leave less time for enemies to close in.", ""]
 }
@@ -109,6 +109,8 @@ static func weapon(kind:String, tier:int, magic:String="fire") -> Dictionary:
 		var perk = {"sword":"haste", "axe":"crit", "hammer":"armor", "spear":"speed",
 			"bow":"crit", "crossbow":"power", "gun":"haste", "staff":"power", "blade":"crit"}[kind]
 		item.bonuses[perk] = [0.0, 0.0, 0.04, 0.08][tier]
+		if kind in ["blade","staff"]:
+			item.bonuses.light = 9 + tier*4
 	return item
 
 
@@ -125,6 +127,8 @@ static func garment(slot:String, style:int, tier:int) -> Dictionary:
 		item.bonuses.hp = 4.0 * potency
 	elif style == 2:
 		item.bonuses["crit" if slot in ["hands","head","feet"] else "power"] = 0.022 * potency
+		if slot in ["head","cape"]:
+			item.bonuses.light = 10 + tier*4
 	else:
 		item.bonuses["speed" if slot in ["feet","legs","cape"] else "haste"] = 0.018 * potency
 	return item
@@ -135,6 +139,8 @@ static func ring(index:int, tier:int) -> Dictionary:
 	var title = row[1] if tier >= 2 else row[0]
 	var item = _item("ring", "ring", title, row[2], index % 3, tier)
 	item.bonuses[row[3]] = row[4] * (1.0 + tier * 0.42)
+	if index in [2,3]:
+		item.bonuses.light = 16 + tier*6
 	if tier == 3:
 		item.bonuses["power" if row[3] == "crit" else "crit"] = 0.04
 	return item
@@ -164,7 +170,7 @@ static func loot(rng:RandomNumberGenerator, depth:int, rare:bool) -> Dictionary:
 static func bonuses(item:Dictionary, extra_level:int=0) -> Dictionary:
 	var result = {}
 	for key in item.bonuses:
-		var scale_factor := 1.0 if key == "hp" else 1000.0
+		var scale_factor := 1.0 if key in ["hp","light"] else 1000.0
 		result[key] = roundf(item.bonuses[key] * (1.0 + (item.level+extra_level) * 0.30) * scale_factor) / scale_factor
 	return result
 

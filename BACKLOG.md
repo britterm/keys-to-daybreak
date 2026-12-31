@@ -21,7 +21,7 @@ A top-down, real-time Godot roguelike. A lone traveler wakes in a dream emptied 
 - [x] Generate a run, populate the world, navigate and interact. Support a clear-area camp with tent, fire, rest, equipment and skills, and suspend/resume.
 - [x] Make melee arcs, reach, projectile volleys, gun recoil, spells and elemental sword attacks feel distinct. Implement slash, blunt, pierce, fire, frost and lightning with vulnerabilities, resistances and status combinations.
 - [x] Build crowd control and combos including Sweep into Slam, with fast movement and invulnerable dash. Add hit stop, shake, cracks, debris, light, sparks, trails and readable damage feedback.
-- [x] Implement flocking enemies, fleeing animals, telegraphed attacks, five aspect encounters and a character journal. Surface return changes biome. Summon Fear anywhere outdoors and defeat it to awaken. Include loss, restart and a joyful ending.
+- [x] Implement flocking enemies, fleeing animals, telegraphed attacks, five aspect encounters and a character journal. Leaving after a conquered aspect changes biome. Summon Fear anywhere outdoors and defeat it to awaken. Include loss, restart and a joyful ending.
 
 ## Presentation and delivery
 - [x] Create illustrated title and ending, readable HUD, objective and path guidance, pause, sound controls and onboarding.
@@ -47,3 +47,14 @@ A top-down, real-time Godot roguelike. A lone traveler wakes in a dream emptied 
 - [x] Put a chevron near the traveler for melee and align a high-contrast crosshair with each ranged weapon.
 - [x] Center the free cursor on menu entry, panel changes and ground targeting. Let Tab point at HUD controls or target a precise Blink.
 - [x] Test turns, shots, input capture, pause and menu transitions in Godot and a browser.
+
+## 1.3 · Wards and wildlands
+- [x] Add localized, pixel-aligned dither windows for the traveler and smaller windows for hostiles.
+- [x] Tie one main dungeon to each surface. Seal it until three one-floor lairs are cleared, with ten spirit variants, rare chests and saved return paths. Shift lands only after the regional aspect falls.
+- [x] Rework biome art, native indestructible entrances, grouped scenery, trees, mist, wildlife, damage states and hidden treasure in both worlds.
+- [x] Add foraging, materials, field crafting, bandages, buffs, limited camps and illustrated camping gear.
+- [x] Stabilize aim for fine corrections. Give each weapon normal, heavy and control attacks with feedback and configurable bindings.
+- [x] Add dungeon lighting, radius bonuses and a lightweight rendering option.
+- [x] Restyle menus and panels. Animate defeat, fade to an illustrated nightmare and update the guide.
+- [x] Hide Brian’s office behind a pond, with a readable note and a safe trip back.
+- [x] Verify save compatibility, progression, input, visuals, combat, frame cost and exports. Publish playable builds.

@@ -4,6 +4,9 @@ extends RefCounted
 const Catalog = preload("res://camp/catalog.gd")
 const Glyphs = preload("res://camp/glyphs.gd")
 const Vignette = preload("res://camp/vignette.gd")
+const Frame = preload("res://src/frame.gd")
+const Supplies = preload("res://camp/supplies.gd")
+const Techniques = preload("res://src/techniques.gd")
 const INK = Color("080f1e")
 const BACK = Color("101928")
 const WELL = Color("142134")
@@ -43,8 +46,20 @@ static func skill_rect(row:int, col:int) -> Rect2:
 	return Rect2([330,86,574][col],197 + row * 135,216,116)
 
 
+static func recipe_rect(index:int) -> Rect2:
+	return Rect2(82,190 + index*82,288,74)
+
+
 static func buttons(kit) -> Dictionary:
-	var rects = {"items":Rect2(322,46,174,56), "skills":Rect2(506,46,146,56), "close":Rect2(1116,50,92,46)}
+	var rects = {"items":Rect2(302,46,164,56), "skills":Rect2(475,46,117,56),
+		"craft":Rect2(601,46,139,56), "close":Rect2(1116,50,92,46)}
+	if kit.crafting:
+		rects.make = Rect2(420,535,194,54)
+		if kit.recipe!="camp":
+			rects.use = Rect2(630,535,194,54)
+		else:
+			rects.make.size.x = 404
+		return rects
 	if kit.skills:
 		rects.train = Rect2(846,536,348,54)
 		return rects
@@ -92,10 +107,8 @@ func _gem(c:CanvasItem, center:Vector2, tint:Color, radius:int=5) -> void:
 		c.draw_rect(Rect2(center.x-half,center.y+i,half*2,1),tint if i>=0 else tint.lightened(0.16))
 
 
-func _frame(c:CanvasItem, rect:Rect2, fill:Color, rim:Color, thickness:int=2) -> void:
-	c.draw_rect(rect.grow(-1),fill)
-	c.draw_rect(rect.grow(-1),rim,false,thickness)
-	c.draw_rect(Rect2(rect.position+Vector2(2,2),Vector2(rect.size.x-4,1)),Color(1,1,1,0.04))
+func _frame(c:CanvasItem, rect:Rect2, fill:Color, rim:Color, ornate:bool=false) -> void:
+	Frame.box(c,rect,fill,rim,ornate)
 
 
 func _button(c:CanvasItem, rect:Rect2, label:String, tint:Color, enabled:bool=true, primary:bool=false, size:int=18) -> void:
@@ -111,31 +124,14 @@ func _button(c:CanvasItem, rect:Rect2, label:String, tint:Color, enabled:bool=tr
 		fill = Color("172336")
 		outline = Color("314359")
 		ink = DIM
-	c.draw_rect(Rect2(rect.position+Vector2(0,3),rect.size),INK)
 	_frame(c,rect,fill,outline)
-	if enabled and primary:
-		c.draw_rect(Rect2(rect.position+Vector2(2,2),Vector2(rect.size.x-4,2)),Color(1,1,1,0.22))
 	_text(c,rect.grow(-6),label,ink,size,CENTER)
-
-
-func _corners(c:CanvasItem, rect:Rect2, tint:Color, length:int) -> void:
-	for ax in [1,-1]:
-		for ay in [1,-1]:
-			var corner = Vector2(rect.position.x if ax == 1 else rect.end.x,rect.position.y if ay == 1 else rect.end.y)
-			c.draw_rect(Rect2(corner,Vector2(ax*length,ay*3)).abs(),tint)
-			c.draw_rect(Rect2(corner,Vector2(ax*3,ay*length)).abs(),tint)
 
 
 func _header(c:CanvasItem, kit, rects:Dictionary, t:float) -> void:
 	c.draw_rect(Rect2(0,0,1280,720),Color(0.012,0.02,0.06,0.72))
 	var board = Rect2(40,24,1200,672)
-	c.draw_rect(board.grow(6),Color(0.014,0.022,0.045,0.85))
-	_frame(c,board,BACK,Color("9c8059"))
-	_frame(c,board.grow(-7),BACK,Color("433d38"),1)
-	_corners(c,board,GOLD,24)
-	for x in [56,1224]:
-		for y in [40,680]:
-			_gem(c,Vector2(x,y),GOLD,5)
+	_frame(c,board,BACK,Color("9c8059"),true)
 	c.draw_rect(Rect2(68,115,1144,2),EDGE)
 	c.draw_rect(Rect2(68,629,1144,2),EDGE)
 	var icon := "flame" if kit.at_camp else "bag"
@@ -144,19 +140,19 @@ func _header(c:CanvasItem, kit, rects:Dictionary, t:float) -> void:
 			var progress = fmod(t*0.84 + i*0.25,1.0)
 			c.draw_rect(Rect2(roundf(90+sin(i*2+t)*11),roundf(63-progress*21),3,3),Color(GOLD,1.0-progress))
 	Glyphs.draw(c,icon,Vector2(94,75),GOLD,4)
-	_text(c,Rect2(132,42,181,65),"Campfire" if kit.at_camp else "Field bag",IVORY,32,LEFT,true)
-	for id in ["items","skills"]:
-		var active:bool = kit.skills == (id=="skills")
+	_text(c,Rect2(126,42,164,65),"Campfire" if kit.at_camp else "Field bag",IVORY,32,LEFT,true)
+	var tab = "craft" if kit.crafting else ("skills" if kit.skills else "items")
+	var names = {"items":"Equipment","skills":"Skills","craft":"Crafting"}
+	for id in names:
+		var active:bool = id==tab
 		var r:Rect2 = rects[id]
 		if active or r.has_point(_mouse):
-			c.draw_rect(r,Color("1e3045") if active else WELL)
-		if active:
-			c.draw_rect(Rect2(r.position.x, r.end.y-3,r.size.x,3),GOLD)
-		_text(c,r,"Equipment" if id == "items" else "Skills",GOLD if active else SOFT,22,CENTER)
-	Glyphs.draw(c,"xp",Vector2(753,73),MINT,2)
-	_text(c,Rect2(778,47,128,50),"%s XP" % kit.xp,MINT,21)
-	Glyphs.draw(c,"parts",Vector2(928,73),GOLD,2)
-	_text(c,Rect2(953,47,140,50),"%s parts" % kit.parts,GOLD,21)
+			_frame(c,r,Color("1e3045") if active else WELL,GOLD if active else EDGE)
+		_text(c,r,names[id],GOLD if active else SOFT,21,CENTER)
+	Glyphs.draw(c,"xp",Vector2(786,73),MINT,2)
+	_text(c,Rect2(808,47,100,50),"%s XP" % kit.xp,MINT,20)
+	Glyphs.draw(c,"parts",Vector2(936,73),GOLD,2)
+	_text(c,Rect2(958,47,142,50),"%s parts" % kit.parts,GOLD,20)
 	_button(c,rects.close,"Esc   ×",SOFT)
 
 
@@ -165,7 +161,9 @@ func _footer(c:CanvasItem, kit) -> void:
 	if kit.skills:
 		hint = "Train a central skill once to unlock both neighboring paths."
 	if not kit.at_camp:
-		hint = "Preview only. Press C in a safe clearing to equip, craft and train."
+		hint = "Make camp to equip gear and train. You can craft supplies anywhere."
+	if kit.crafting:
+		hint = Supplies.RECIPES[kit.recipe].tip
 	_text(c,Rect2(78,634,790,46),_hover_text if _hover_text else hint,_hover_color if _hover_text else SOFT,18)
 	_text(c,Rect2(878,634,325,46),"Tab   Switch     /     Esc   Return",GOLD,17,RIGHT)
 
@@ -178,7 +176,7 @@ func _slot(c:CanvasItem, art, rect:Rect2, item:Dictionary, chosen:bool, empty_ki
 	if chosen or hover:
 		fill = fill.lerp(GOLD if chosen else IVORY,0.15)
 		rim = GOLD if chosen else IVORY
-	_frame(c,rect,fill,rim)
+	_frame(c,rect,fill,rim,chosen)
 	if item.is_empty():
 		if empty_kind:
 			art.icon(c,rect.get_center(),{"kind":empty_kind,"empty":true},2.0)
@@ -198,8 +196,6 @@ func _slot(c:CanvasItem, art, rect:Rect2, item:Dictionary, chosen:bool, empty_ki
 				info += "   /   %d %s" % [item.damage,item.element]
 			_hover_text = info
 			_hover_color = tone
-	if chosen:
-		_corners(c,rect.grow(2),GOLD,11)
 
 
 func _equipment(c:CanvasItem, kit, art, t:float) -> void:
@@ -228,8 +224,9 @@ func _equipment(c:CanvasItem, kit, art, t:float) -> void:
 	for i in range(kit.CAPACITY):
 		_slot(c,art,bag_rect(i),kit.bag[i] if i<kit.bag.size() else {},i == kit.selected_index)
 	_frame(c,Rect2(424,436,386,176),WELL,EDGE)
-	_text(c,Rect2(441,443,345,39),"Attributes",GOLD,21,LEFT,true)
 	var stats = kit.stats()
+	_text(c,Rect2(441,443,175,39),"Attributes",GOLD,21,LEFT,true)
+	_text(c,Rect2(624,443,164,39),"Light   +%d px" % stats.light,MINT,16,RIGHT)
 	var current = [int(stats.hp),_pct(stats.armor),_pct(stats.speed),roundi(kit.gear.weapon.damage*stats.power),_pct(stats.crit),_pct(stats.haste)]
 	var titles = ["Health","Armor","Run speed","Damage","Critical","Attack speed"]
 	for i in range(6):
@@ -257,6 +254,8 @@ func _pct(value:float) -> String:
 func _stat_string(stat:String, value:float) -> String:
 	if stat in ["damage","hp"]:
 		return "%d" % int(value)
+	if stat=="light":
+		return "%d px" % int(value)
 	return _pct(value)
 
 
@@ -285,16 +284,18 @@ func _properties(c:CanvasItem, item:Dictionary, worn:Dictionary, preview:bool) -
 		var stat = keys[i]
 		var name:String = item.element.capitalize()+" damage" if stat == "damage" else Catalog.LABELS[stat]
 		var value:float = values.get(stat,0.0)
-		var row = 237+i*30
-		_text(c,Rect2(846,row,157,30),name,SOFT,18)
-		_text(c,Rect2(1010,row,85,30),_stat_string(stat,value),IVORY,19,RIGHT)
+		var step = mini(30,floori(94.0/keys.size()))
+		var row = 236+i*step
+		var size = mini(18,step-3)
+		_text(c,Rect2(846,row,157,step),name,SOFT,size)
+		_text(c,Rect2(1010,row,85,step),_stat_string(stat,value),IVORY,size,RIGHT)
 		if comparison:
 			var diff:float = value-before.get(stat,0.0)
 			if absf(diff) > 0.0001:
 				var prefix = "+" if diff > 0 else "−"
-				_text(c,Rect2(1100,row,94,30),prefix + _stat_string(stat,absf(diff)),MINT if diff>0 else RED,18,RIGHT)
+				_text(c,Rect2(1100,row,94,step),prefix + _stat_string(stat,absf(diff)),MINT if diff>0 else RED,size,RIGHT)
 			else:
-				_text(c,Rect2(1100,row,94,30),"—",DIM,18,RIGHT)
+				_text(c,Rect2(1100,row,94,step),"—",DIM,size,RIGHT)
 
 
 func _item_detail(c:CanvasItem, kit, art, rects:Dictionary) -> void:
@@ -314,7 +315,13 @@ func _item_detail(c:CanvasItem, kit, art, rects:Dictionary) -> void:
 	if item.level:
 		title += "  +%s" % item.level
 	_text(c,Rect2(936,148,258,42),title,tone,23,LEFT,true)
-	_text(c,Rect2(936,189,258,29),Catalog.TIERS[item.tier] + "  /  " + _kind(item),SOFT,17)
+	var kind_label:String = Catalog.TIERS[item.tier] + "  /  " + _kind(item)
+	if item.slot=="weapon":
+		var pair = Techniques.PAIRS[item.kind]
+		_text(c,Rect2(936,182,258,21),kind_label,SOFT,16)
+		_text(c,Rect2(936,204,258,21),"%s  +  %s" % [pair[1].capitalize(), pair[0].capitalize()],MINT,15)
+	else:
+		_text(c,Rect2(936,189,258,29),kind_label,SOFT,17)
 	c.draw_rect(Rect2(846,232,348,1),EDGE)
 	_properties(c,item,worn,preview)
 	c.draw_rect(Rect2(846,331,348,1),EDGE)
@@ -401,9 +408,7 @@ func _tree(c:CanvasItem, kit) -> void:
 			var rim := tone.darkened(0.42) if not locked else EDGE
 			if chosen or hover:
 				rim = GOLD if chosen else IVORY
-			_frame(c,rect,fill,rim)
-			if chosen:
-				_corners(c,rect.grow(2),GOLD,11)
+			_frame(c,rect,fill,rim,chosen)
 			var pos := rect.position
 			Glyphs.draw(c,id,pos+Vector2(35,35),tone,3)
 			_text(c,Rect2(pos.x+65,pos.y+14,140,40),spec[0],IVORY if not locked else SOFT,21)
@@ -459,6 +464,86 @@ func _skill_detail(c:CanvasItem, kit, rects:Dictionary) -> void:
 	_button(c,rects.train,train_label,MINT,enabled,true,20)
 
 
+func _recipes(c:CanvasItem,kit) -> void:
+	_frame(c,Rect2(66,132,320,480),WELL,EDGE)
+	_text(c,Rect2(80,137,290,46),"Recipes",GOLD,22,CENTER,true)
+	var index := 0
+	for id in Supplies.RECIPES:
+		var spec = Supplies.RECIPES[id]
+		var tint:Color = spec.color
+		var r := recipe_rect(index)
+		var p := r.position
+		var chosen:bool = id==kit.recipe
+		var hover:bool = r.has_point(_mouse)
+		var active:bool = kit.buffs.get(id,0.0)>0
+		_frame(c,r,INK.lerp(tint,0.16 if chosen or hover else 0.04),GOLD if chosen else (tint if hover else EDGE),chosen)
+		Supplies.icon(c,id,p+Vector2(36,36),3)
+		_text(c,Rect2(p+Vector2(69,8),Vector2(164,31)),spec.name,tint,20)
+		var line:String = "Ready to craft" if kit.can_make(id) else "Need materials"
+		if active: line = "Active for %d s" % ceili(kit.buffs[id])
+		_text(c,Rect2(p+Vector2(69,37),Vector2(164,28)),line,MINT if active or kit.can_make(id) else DIM,16)
+		_text(c,Rect2(p+Vector2(213,10),Vector2(56,53)),"×%d"%kit.count(id),IVORY,18,RIGHT)
+		index += 1
+
+
+func _craft_detail(c:CanvasItem,kit,rects:Dictionary,t:float) -> void:
+	var id:String = kit.recipe
+	var spec = Supplies.RECIPES[id]
+	var tint:Color = spec.color
+	_frame(c,Rect2(400,132,444,480),WELL.lerp(tint,0.035),tint.darkened(0.48))
+	# A shallow alchemy seal behind the selected supply.
+	var center := Vector2(622,228)
+	for radius in [69,61,56,45]:
+		c.draw_circle(center,radius,Color(tint,0.048))
+	for i in 32:
+		var dir = Vector2.from_angle(i*TAU/32 + t*0.08)
+		var n = 5 if i%8==0 else (3 if i%4==0 else 2)
+		_gem(c,(center+dir*69).round(),tint.darkened(0.17 if n>2 else 0.55),n)
+	for side in [-1,1]:
+		c.draw_line(center+Vector2(side*76,0),center+Vector2(side*160,0),tint.darkened(0.54),2)
+		for i in 3:
+			_gem(c,center+Vector2(side*(160+11*i),0),tint.darkened(0.14*i),5-i)
+	Supplies.icon(c,id,center+Vector2(0,roundf(sin(t*2)*3)),7)
+	_text(c,Rect2(429,306,386,40),spec.name,tint,27,CENTER,true)
+	_wrap(c,427,351,392,spec.effect,IVORY,18)
+	var req:Dictionary = spec.requires
+	var index := 0
+	for material in req:
+		var w := 398.0/req.size()
+		var x := 622.0 - (req.size()-1)*w*0.5 + index*w
+		var tone:Color = MINT if kit.materials[material]>=req[material] else RED
+		Supplies.icon(c,material,Vector2(x,451),3)
+		_text(c,Rect2(x-w/2,471,w,32),"%s  %d/%d" % [Supplies.MATERIALS[material][0],kit.materials[material],req[material]],tone,17,CENTER)
+		if Rect2(x-w/2,425,w,86).has_point(_mouse):
+			_hover_text = Supplies.MATERIALS[material][2]
+			_hover_color = tone
+		index += 1
+	_button(c,rects.make,"Craft    ·    Enter",MINT,kit.can_make(id),true,18)
+	if rects.has("use"):
+		var delay:float = kit.bandage_cd if id=="bandage" else kit.buffs[id]
+		var interrupted:bool = id=="bandage" and kit.bandage_time>0
+		var line := "Use    ·    Space"
+		if delay>0: line = ("Wait %d s" if id=="bandage" else "Active   %d s") % ceili(delay)
+		if interrupted: line = "Bandaging…"
+		_button(c,rects.use,line,GOLD,delay<=0 and kit.count(id)>0 and not interrupted)
+
+
+func _materials(c:CanvasItem,kit) -> void:
+	_frame(c,Rect2(858,132,356,480),WELL,EDGE)
+	_text(c,Rect2(874,137,324,46),"Materials",GOLD,22,CENTER,true)
+	var row := 0
+	for id in Supplies.MATERIALS:
+		var mat = Supplies.MATERIALS[id]
+		var y := 187 + row*102
+		_frame(c,Rect2(879,y+3,62,64),INK.lerp(mat[1],0.08),mat[1].darkened(0.43))
+		Supplies.icon(c,id,Vector2(910,y+35),3)
+		_text(c,Rect2(956,y,156,28),mat[0],mat[1],20)
+		_text(c,Rect2(1115,y,76,28),"×%d"%kit.materials[id],IVORY,19,RIGHT)
+		_wrap(c,956,y+31,235,mat[2],SOFT,16)
+		if row<3: c.draw_rect(Rect2(880,y+91,312,1),EDGE)
+		row += 1
+
+
 func draw(c:CanvasItem, kit, mouse:Vector2, art, t:float) -> void:
 	_font = c.get("ui_font")
 	_title_font = c.get("title_font")
@@ -466,7 +551,11 @@ func draw(c:CanvasItem, kit, mouse:Vector2, art, t:float) -> void:
 	_hover_text = ""
 	var rects = buttons(kit)
 	_header(c,kit,rects,t)
-	if kit.skills:
+	if kit.crafting:
+		_recipes(c,kit)
+		_craft_detail(c,kit,rects,t)
+		_materials(c,kit)
+	elif kit.skills:
 		_tree(c,kit)
 		_skill_detail(c,kit,rects)
 	else:

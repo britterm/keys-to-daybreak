@@ -1,5 +1,9 @@
 extends RefCounted
 
+# Two lair guardians per biome. Their order is shared with the world generator.
+const SPIRITS = ["briar stag","thorn widow","gilt knight","bell warden","moss queen",
+	"lantern eel","cinder ram","forge heart","prism owl","glass serpent"]
+
 # Health, speed, damage, vulnerability, resistance. One set of rules for all hits.
 const FOES = {
 	"hare":[10,83,0,"",""], "mite":[32,74,9,"slash","lightning"],
@@ -7,16 +11,36 @@ const FOES = {
 	"beetle":[79,56,17,"blunt","slash"],"wisp":[42,58,12,"lightning","pierce"],
 	"bat":[31,91,9,"fire","blunt"],"shade":[59,75,14,"fire","slash"],
 	"imp":[52,62,13,"frost","fire"],
+	"briar stag":[395,77,19,"fire","blunt"],"thorn widow":[338,73,18,"slash","pierce"],
+	"gilt knight":[452,56,22,"blunt","slash"],"bell warden":[389,52,20,"lightning","blunt"],
+	"moss queen":[430,48,19,"fire","lightning"],"lantern eel":[336,88,17,"pierce","lightning"],
+	"cinder ram":[441,74,22,"frost","fire"],"forge heart":[408,51,20,"blunt","fire"],
+	"prism owl":[354,81,18,"lightning","frost"],"glass serpent":[374,78,20,"blunt","pierce"],
 	"isolation":[720,58,24,"lightning","frost"],"failure":[865,54,28,"blunt","pierce"],
 	"loss":[680,70,22,"fire","lightning"],"judgment":[800,63,26,"frost","fire"],
 	"unknown":[755,62,24,"pierce","blunt"],"fear":[2580,82,29,"slash","fire"]
 }
 const PACKS = [["mite","wolf","slime","beetle"],["bat","shade","beetle","mite"],["slime","wisp","mite","bat"],["imp","beetle","bat","wolf"],["wisp","shade","wolf","slime"]]
 const WAVES = {
+	"briar stag":["mite","wolf"],"thorn widow":["mite","mite","beetle"],
+	"gilt knight":["beetle","bat"],"bell warden":["shade","mite"],
+	"moss queen":["slime","mite"],"lantern eel":["wisp","bat"],
+	"cinder ram":["wolf","bat"],"forge heart":["imp","mite"],
+	"prism owl":["wisp","mite"],"glass serpent":["shade","bat"],
 	"isolation":["mite","shade","mite","wolf"],"failure":["beetle","mite","mite","slime"],
 	"loss":["bat","wisp","bat","bat"],"judgment":["wolf","mite","imp","mite"],
 	"unknown":["shade","bat","wisp","mite"],"fear":["shade","bat","wolf","mite","imp"]}
 const PATTERNS = {
+	"briar stag":["rush","fan","rush","quake"],
+	"thorn widow":["bind","fan","bind","vanish"],
+	"gilt knight":["rush","quake","fan"],
+	"bell warden":["ring","bind","ring","quake"],
+	"moss queen":["bind","ring","fan"],
+	"lantern eel":["vanish","bind","fan"],
+	"cinder ram":["rush","rush","quake"],
+	"forge heart":["fan","ring","fan","bind"],
+	"prism owl":["fan","vanish","fan","ring"],
+	"glass serpent":["vanish","rush","vanish","ring"],
 	"isolation":["bind","ring","rush","bind"],
 	"failure":["rush","quake","rush","fan","quake"],
 	"loss":["fan","ring","bind","fan"],
@@ -31,22 +55,44 @@ const WEAPONS = {
 	"hammer":["hammer",0.62,43,1.14,210],"spear":["thrust",0.36,77,0.42,90],
 	"bow":["bow",0.36,320,0,70],"crossbow":["crossbow",0.62,440,0,145],
 	"gun":["gun",0.81,585,0,200],"staff":["cast",0.43,270,0,58],
-	"blade":["slash",0.38,54,1.2,82]}
+	"blade":["brand",0.38,54,1.2,82]}
 const DELAYS = {"dash":1.08,"sweep":2.7,"slam":3.3,"nova":6.5,"whirl":5.0,"blink":4.2}
 const LENGTHS = {"dash":0.165,"sweep":0.32,"slam":0.45,"nova":0.4,"whirl":0.62,"blink":0.24}
 const COLORS = {"slash":Color("f9e7bd"),"pierce":Color("ffd985"),"blunt":Color("ffb96f"),"fire":Color("ff7846"),"frost":Color("81eaff"),"lightning":Color("d5a2ff")}
 const RANGED = ["bow","crossbow","gun","staff"]
+var moves = preload("res://src/techniques.gd").new()
+var lair = preload("res://src/lair_attacks.gd").new()
 var whirl_hits = 0
 var queued = ""
 var queued_ground = null
 var blink_ground = null
+var gravity_ground = null
 var buffer = 0.0
+
+func special_id(g,heavy:bool) -> String:
+	return moves.PAIRS[g.kit.gear.weapon.kind][0 if heavy else 1]
+
+func special_name(g,heavy:bool) -> String:
+	return special_id(g,heavy).capitalize()
+
+func special(g,heavy:bool):
+	var id = special_id(g,heavy)
+	begin(g,id,g.ground_target() if id=="gravity" and g.pointing else null)
+
+func clear_fx():
+	moves.clear()
+	lair.clear()
+
+func draw_fx(g):
+	moves.draw_fx(g)
+	lair.draw_fx(g)
 
 func populate(g):
 	queued = ""
+	clear_fx()
 	var i = 0
 	for center in g.world.spawns:
-		var count = g.rng.randi_range(5,7)+g.depth
+		var count = g.rng.randi_range(5,7)+(g.depth if g.depth<=g.FLOORS else 1)
 		var group = PACKS[g.region]
 		for j in count:
 			var p = center + Vector2.from_angle(j*2.4)*(11+4.2*j)
@@ -62,12 +108,15 @@ func populate(g):
 		i += 1
 	if g.below and g.depth==g.FLOORS:
 		g.boss = spawn(g,g.ASPECTS[g.region],g.world.arena)
+	elif g.below and g.depth in [4,5,6]:
+		g.boss = spawn(g,SPIRITS[g.spirit_index()],g.world.arena)
 
 func spawn(g,kind,p):
 	var data = FOES[kind]
-	var boss = kind in g.ASPECTS
+	var spirit = kind in SPIRITS
+	var boss = spirit or kind in g.ASPECTS
 	var scale = 1.0+g.aspects.size()*(0.24 if boss else 0.12)
-	if g.below and not boss:
+	if g.below and not boss and g.depth<=g.FLOORS:
 		scale += (g.depth-1)*0.055
 	var health = ceilf(data[0]*scale)
 	if kind=="fear":
@@ -76,7 +125,7 @@ func spawn(g,kind,p):
 		"dir":Vector2.DOWN,"v":Vector2.ZERO,"walk":false,"cool":g.rng.randf_range(0.26,0.65),"wind":0.0,
 		"duration":0.0,"recover":0.0,"flash":0.0,"target":p,"step":0,"freeze":0.0,
 		"burn":0.0,"stagger":0.0,"bunch":0.0,"shock":0.0,"phase":g.rng.randf()*TAU,
-		"r":15 if boss else 6,"attack":"","reach":0.0,"summoned":false}
+		"r":10 if spirit else (15 if boss else 6),"attack":"","reach":0.0,"summoned":false,"snare":0.0}
 	if boss:
 		e.wave_in = 0.48
 		e.wave = 0
@@ -95,6 +144,8 @@ func blink_end(g,target):
 	return p
 
 func begin(g,id,ground=null):
+	if id in ["sweep","slam"]:
+		id = special_id(g,id=="slam")
 	if g.cooldown.get(id,0)>0:
 		return
 	if id in ["blink","nova","whirl"] and not g.kit.ranks.get(id,0):
@@ -104,9 +155,10 @@ func begin(g,id,ground=null):
 		if id!="attack":
 			queued = id
 			queued_ground = ground
-			buffer = 0.32
+			buffer = maxf(0.32,g.act_len-g.act_time+0.08)
 		return
 	g.look = g.aim
+	if id=="gravity": gravity_ground = ground
 	if id=="blink":
 		blink_ground = ground
 		if ground!=null and g.pos.distance_to(ground)>0.1:
@@ -119,6 +171,10 @@ func begin(g,id,ground=null):
 		g.action = weapon[0]
 		g.cooldown.attack = weapon[1]/g.stats.haste
 		g.act_len = g.cooldown.attack*0.92
+	elif moves.TIMES.has(id):
+		g.action = id
+		g.act_len = moves.TIMES[id][0]
+		g.cooldown[id] = moves.TIMES[id][1]
 	else:
 		g.action = id
 		g.act_len = LENGTHS[id]
@@ -151,27 +207,37 @@ func tick(g,dt):
 	if g.mode!="play":
 		return
 	update_shots(g,dt)
+	if g.mode!="play": return
+	moves.tick(g,dt)
+	lair.tick(g,dt)
 	if g.mode!="play":
 		return
 	var awake = []
+	var dead = false
 	# Newly summoned creatures join the simulation on the next tick.
 	for i in g.enemies.size():
 		var e = g.enemies[i]
 		if e.hp<=0:
+			dead = true
 			continue
 		if e.pos.distance_squared_to(g.pos)<345*345 or e.boss or e.burn>0:
 			enemy(g,e,dt,awake)
-			if e.active: awake.append(e)
+			if e.hp<=0: dead = true
+			elif e.active: awake.append(e)
 		if g.mode!="play": return
-	g.enemies = g.enemies.filter(func(e): return e.hp>0)
+	if dead: g.enemies = g.enemies.filter(func(e): return e.hp>0)
 
 func contact(id):
+	if moves.TIMES.has(id): return moves.TIMES[id][2]
 	match id:
 		"slam","hammer","bow","cast": return 0.49
 		"gun","crossbow","blink": return 0.28
 	return 0.37
 
 func strike(g):
+	if moves.TIMES.has(g.action):
+		moves.use(g,g.action)
+		return
 	var item = g.kit.gear.weapon
 	var spec = WEAPONS[item.kind]
 	var power = g.stats.power
@@ -257,7 +323,7 @@ func area(g,origin,radius,half_angle,damage,element,force,move):
 			break_prop(g,p,damage)
 
 func break_prop(g,p,damage):
-	if p.hp<=0: return
+	if p.hp<=0 or p.get("immutable",false): return
 	p.hp -= damage
 	p.shake = 0.19
 	var color = Color("e6ae62") if p.kind in ["tree","crate","barrel","house","bush","post"] else Color("c5b5b9")
@@ -268,6 +334,7 @@ func break_prop(g,p,damage):
 	g.sound.play("break")
 	g.shake = maxf(g.shake,1.5)
 	g.fx.impact(p.pos,p.r+5,color)
+	g.kit.gather(g,p.kind,false)
 	# Only salvage from manufactured objects. Gear is carried by enemies.
 	var large = p.kind in ["house","crypt","ruin","vault","monument"]
 	if large or (p.kind in ["barrel","crate","relic","pillar","column"] and g.rng.randf()<0.14):
@@ -284,10 +351,19 @@ func heal(g,n):
 
 func hit(g,e,damage,element,push,move):
 	if e.hp<=0: return
+	# Arrows in a single fan can overlap at point-blank range.
+	if move=="wildfire" and e.get("snare",0)>1.98: return
 	var data = FOES[e.kind]
 	var multiplier = 1.55 if element==data[3] else (0.62 if element==data[4] else 1.0)
 	var label = ""
 	var color = COLORS[element]
+	if moves.TIMES.has(move):
+		if moves.CONTROL.has(move):
+			moves.control(g,e,move)
+		elif e.bunch>0:
+			multiplier *= 1.5
+			e.bunch = 0
+			label = moves.FINISH[move]
 	if e.bunch>0 and move=="slam":
 		multiplier *= 1.8
 		e.bunch = 0
@@ -351,6 +427,10 @@ func kill(g,e):
 	g.combo_time = 2.8
 	g.fx.burst(e.pos,Color("c387fb"),15,62)
 	if e.boss:
+		if e.kind in SPIRITS:
+			lair.clear()
+			g.defeat_spirit(e)
+			return
 		if e.kind=="fear":
 			g.finish(true)
 			return
@@ -373,12 +453,14 @@ func kill(g,e):
 		g.save_game()
 		return
 	if e.get("summoned",false): return
+	g.kit.gather(g,e.kind,true)
 	g.kit.xp += FOE_XP
 	if g.rng.randf()<DROP_CHANCE: loot(g,e.pos,false)
 	if g.rng.randf()<0.095: heal(g,5)
 
 func harm(g,damage,dir):
 	if g.invulnerable>0 or g.mode!="play": return
+	g.kit.cancel_bandage(g)
 	var lost = maxi(1,roundi(damage*(1.0-g.stats.armor)))
 	g.hp -= lost
 	g.fx.tag(g.pos-Vector2(0,21),"−"+str(lost),g.RED)
@@ -390,11 +472,32 @@ func harm(g,damage,dir):
 	if g.hp<=0:
 		g.finish(false)
 
-func shoot(g,p,velocity,amount,element,kind,hostile=false):
-	g.shots.append({"pos":p,"v":velocity,"damage":amount,"element":element,"kind":kind,"hostile":hostile,"life":2.9 if hostile else (0.38 if kind=="gun" else 1.04),"pierced":[]})
+func shoot(g,p,velocity,amount,element,kind,hostile=false,move=""):
+	var s = {"pos":p,"v":velocity,"damage":amount,"element":element,"kind":kind,"hostile":hostile,"life":2.9 if hostile else (0.38 if kind=="gun" else 1.04),"pierced":[],"move":move}
+	g.shots.append(s)
+	return s
 
 func update_shots(g,dt):
+	if g.shots.is_empty(): return
+	# Cull once per simulation tick. A seven-arrow fan at low frame rates
+	# would otherwise scan the entire surface population at every substep.
+	var field = Rect2()
+	var friendly = false
 	for s in g.shots:
+		if s.hostile: continue
+		field = field.expand(s.pos) if friendly else Rect2(s.pos,Vector2.ZERO)
+		field = field.expand(s.pos+s.v*dt)
+		friendly = true
+	var foes = []
+	var props = []
+	if friendly:
+		var reach = field.grow(41)
+		for e in g.enemies:
+			if reach.has_point(e.pos) and e.hp>0 and e.kind!="hare": foes.append(e)
+		for p in g.nearby:
+			if p.hp>0 and not p.get("immutable",false) and field.grow(p.r+3).has_point(p.pos): props.append(p)
+	for s in g.shots:
+		var move = s.get("move","")
 		s.life -= dt
 		var n = maxi(1,ceili(s.v.length()*dt/5.0))
 		for j in n:
@@ -408,24 +511,30 @@ func update_shots(g,dt):
 					harm(g,s.damage,s.v.normalized())
 					s.life = 0
 				continue
-			for p in g.nearby:
+			for p in props:
 				if p.hp>0 and p.pos.distance_to(s.pos)<p.r+2:
-					break_prop(g,p,s.damage)
+					if not moves.EXPLODE.has(move): break_prop(g,p,s.damage)
 					s.life = 0
 					break
 			if s.life<=0: break
-			for e in g.enemies:
-				if e.hp<=0 or e.kind=="hare" or e.pos.distance_to(s.pos)>e.r+5 or e.phase in s.pierced: continue
+			for e in foes:
+				if e.hp<=0 or e.phase in s.pierced: continue
+				if e.pos.distance_to(s.pos)>e.r+(25 if move=="spellwave" else 5): continue
 				var spec = WEAPONS[s.kind]
-				if s.kind=="staff":
+				if move!="":
+					moves.contact(g,s,e)
+					break
+				elif s.kind=="staff":
 					area(g,s.pos,31,PI,s.damage,s.element,54,"cast")
 					g.fx.ring(s.pos,31,COLORS[s.element])
 					g.fx.elemental(s.pos,s.element,COLORS[s.element])
 				else:
 					hit(g,e,s.damage,s.element,s.v.normalized()*spec[4],"shot")
+					moves.missile_hit(g,s)
 				s.pierced.append(e.phase)
 				if s.kind!="crossbow" or s.pierced.size()>=4: s.life = 0
 				break
+		if s.life<=0 and moves.EXPLODE.has(move): moves.explode(g,s)
 	g.shots = g.shots.filter(func(s): return s.life>0)
 
 func clear_line(g,start,end):
@@ -446,8 +555,9 @@ func wave(g,boss):
 				mob.hp = 0
 			else:
 				living += 1
-	var cap = 10 if final else 7
-	var count = mini(cap-living,(5 if final else 3)+int(boss.enraged))
+	var spirit = boss.kind in SPIRITS
+	var cap = 4 if spirit else (10 if final else 7)
+	var count = mini(cap-living,(2 if spirit else (5 if final else 3))+int(boss.enraged))
 	var group = WAVES[boss.kind]
 	var angle = boss.phase+boss.wave*2.4
 	for i in count:
@@ -477,9 +587,7 @@ func enemy(g,e,dt,awake):
 	var data = FOES[e.kind]
 	e.walk = false
 	if e.kind=="hare":
-		e.dir = -dir if dist<88 else Vector2.from_angle(g.t*0.6+e.phase)
-		e.walk = dist<88 or sin(g.t*2+e.phase)>0.72
-		if e.walk: e.pos = g.walk(e.pos,e.dir*dt*(data[1] if dist<88 else 16),4)
+		flee(g,e,dt,dist,dir)
 		return
 	# Wake together across the room, but never through an adjacent wall.
 	var alert_range = 184 if g.below else 169
@@ -505,6 +613,8 @@ func enemy(g,e,dt,awake):
 		if e.hp<=0:
 			kill(g,e)
 			return
+	# Previously saved enemies do not yet have a snare timer.
+	e.snare = e.get("snare",0.0)-dt
 	for timer in ["flash","stagger","freeze","bunch","burn","shock","cool","recover"]:
 		e[timer] -= dt
 	if e.v.length()>1:
@@ -519,6 +629,7 @@ func enemy(g,e,dt,awake):
 	if e.recover>0: return
 	e.dir = dir
 	var speed = data[1]*(1.0+g.aspects.size()*0.032)
+	if e.snare>0: speed *= 0.62 if e.boss else 0.22
 	if e.boss and e.enraged: speed *= 1.18
 	var ranged = e.kind in ["imp","wisp"]
 	var reach = 149 if ranged else (161 if e.boss else 19)
@@ -602,6 +713,7 @@ func unleash(g,e):
 		e.recover = 0.33
 		if e.enraged: damage *= 1.16
 		g.sound.play("axe")
+		if e.kind in SPIRITS and lair.cast(g,e,damage): return
 	match e.attack:
 		"bite","quake":
 			if g.pos.distance_to(from)<=e.reach:
@@ -639,3 +751,35 @@ func unleash(g,e):
 			for i in n:
 				var angle = (i-(n-1)*0.5)*(TAU/n if e.attack=="ring" else 0.24)
 				shoot(g,from,e.dir.rotated(angle)*speed,damage*0.86,"fire","orb",true)
+
+# Startle at the player, passing beasts and nearby missiles. Keep running for
+# a short time after losing sight, and turn sideways when trapped on a bank.
+func flee(g,e,dt,dist,dir):
+	e.cool -= dt
+	e.recover -= dt
+	if dist<122:
+		e.dir = -dir if dist>0 else Vector2.RIGHT
+		e.recover = 0.84
+	elif e.cool<=0:
+		e.cool = 0.22
+		var away = Vector2.ZERO
+		for other in g.enemies:
+			if other.kind=="hare" or other.hp<=0: continue
+			var offset = e.pos-other.pos
+			if offset.length_squared()<76*76:
+				away += offset.normalized()
+		for s in g.shots:
+			if e.pos.distance_squared_to(s.pos)<80*80:
+				away += s.v.orthogonal().normalized()
+		if not away.is_zero_approx():
+			e.dir = away.normalized()
+			e.recover = 0.74
+	if e.recover<=0: e.dir = Vector2.from_angle(g.t*0.6+e.phase)
+	e.walk = e.recover>0 or sin(g.t*2+e.phase)>0.72
+	if e.walk:
+		var step = e.dir*dt*(141 if e.recover>0 else 16)
+		var next = g.walk(e.pos,step,4)
+		if next.distance_squared_to(e.pos)<step.length_squared()*0.2:
+			e.dir = e.dir.orthogonal()*(1 if e.phase>PI else -1)
+			next = g.walk(e.pos,e.dir*step.length(),4)
+		e.pos = next

@@ -29,7 +29,21 @@ func run():
 	g.travel(0,false)
 	check(g.safe(),"First camp should be available")
 	g.open_bag(true)
-	check(g.mode=="camp","Camp")
+	check(g.mode=="camp" and g.kit.camps==0,"Camp uses one kit")
+	g.close_bag()
+	g.hp = 60
+	g.open_bag(true)
+	check(g.mode=="camp" and g.hp==60,"Reopening a camp is free but cannot heal")
+	g.close_bag()
+	g.pos += Vector2(48,0)
+	g.open_bag(true)
+	check(g.mode=="play","No kits left")
+	g.pos = g.camp
+	g.kit.use_bandage(g)
+	advance(2.9)
+	check(g.hp==60 and g.kit.bandages==1,"Three-second heal requires full channel")
+	advance(0.1)
+	check(g.hp==100 and g.kit.bandages==0,"Bandage consumed on completion")
 	g.close_bag()
 	g.enemies.clear()
 	var here = g.pos
@@ -89,56 +103,94 @@ func run():
 			check(not g.world.blocked(edge[1],0),"Fracture extended into water")
 	g.fx.clear()
 	g.pos = here
-	var entrance = g.world.doors[0]
-	var destination = entrance.region
-	var prop
-	for obj in g.world.props:
-		if obj.pos.distance_to(entrance.pos-Vector2(0,42))<2:
-			prop = obj
-			break
-	check(prop!=null,"Facade by entrance")
-	g.fight.break_prop(g,prop,100)
-	check(prop.hp>0 and prop.shake>0,"Visible structural damage")
-	g.fight.break_prop(g,prop,500)
-	check(prop.hp<=0,"Break building")
-	g.pos = entrance.pos
+	var chest = g.world.props.filter(func(p):return p.kind=="chest" and p.hidden_by>=0).front()
+	g.pos = chest.pos
 	g.refresh()
-	check(g.discovered==[destination],"Only nearby entrance should be discovered")
+	check(g.interactable().get("type")!="chest","Cannot loot through cover")
+	var cover = g.world.props[chest.hidden_by]
+	g.fight.break_prop(g,cover,2)
+	check(cover.hp>0 and cover.shake>0,"Partial damage feedback")
+	g.fight.break_prop(g,cover,600)
 	g.interact()
-	check(g.below and g.region==destination and g.depth==1,"Broken house still has an entrance")
-	var first = g.land_seed
-	g.pos = g.world.arena
-	g.enemies.pop_back()
-	var survivors = g.enemies.size()
-	g.rested = true
-	g.interact()
-	check(g.depth==2 and g.land_seed!=first and not g.boss,"Change floors")
-	g.testing = false
-	g.save_game()
-	var old = g.snapshot()
-	var xp = g.kit.xp
-	g.kit.reset()
-	g.testing = true
-	g.travel(4,false)
-	g.resume_game()
-	check(g.snapshot()==old and g.kit.xp==xp,"Save round trip")
-	g.interact()
-	check(g.below and g.depth==1 and g.land_seed==first and g.enemies.size()==survivors and g.rested,"Restore floor on ascent")
-	g.pos = g.world.start
-	g.interact()
-	check(not g.below and g.world.props.filter(func(o): return o.pos==prop.pos and o.hp<=0).size()==1,"Returning from a dungeon preserves destruction")
-	g.testing = true
-	DirAccess.remove_absolute(g.save_path)
+	check(chest.opened and g.kit.bag.back().tier>=2,"Rare treasure after removing cover")
+	var old_chest = chest.pos
+	for door in g.world.props.filter(func(p):return p.immutable):
+		g.fight.break_prop(g,door,10000)
+		check(door.hp>0,"Protected threshold")
 	g.summon()
 	check(not g.called,"Fear requires aspects")
 	for stage in 5:
-		var d = g.world.doors.back()
-		var i = d.region
+		check(g.world.doors.size()==4 and g.wards.is_empty(),"One main and three spirits")
 		var before_land = g.land_seed
-		check(i not in g.aspects and g.world.doors.size()==mini(2,5-stage),"Only unconquered destinations")
+		var d = g.world.doors.front()
+		var i = d.region
+		check(i==g.region and i not in g.aspects,"Biome linked to one aspect")
+		if i==2:
+			var shore_point = g.world.shore
+			g.pos = g.world.secret
+			g.tick(1.0/60)
+			check(g.mode=="office" and g.office_visited,"Secret pond")
+			g.scenes.at = g.scenes.DESK
+			g.scenes.input(g,KEY_F,false)
+			check(g.mode=="note","Read the office note")
+			g.scenes.input(g,KEY_F,false)
+			g.scenes.at = g.scenes.EXIT
+			g.scenes.input(g,KEY_F,false)
+			check(g.mode=="play" and g.pos==shore_point and g.land_seed==before_land,"Office exit")
+		for spirit in 3:
+			g.pos = d.pos
+			g.refresh()
+			g.interact()
+			check(not g.below and g.land_seed==before_land,"Blocked by the ward")
+			var site = g.world.doors[spirit+1]
+			g.pos = site.pos
+			g.refresh()
+			g.interact()
+			check(g.lair() and g.boss.kind in g.fight.SPIRITS,"Enter a spirit lair")
+			var reward = g.world.props.filter(func(p):return p.get("reward",false)).front()
+			g.pos = reward.pos
+			g.refresh()
+			check(g.interactable().get("type")!="chest","Guardian guards treasure")
+			g.fight.hit(g,g.boss,9999,"pierce",Vector2.ZERO,"shot")
+			check(g.wards.size()==spirit+1 and g.aspects.size()==stage,"Spirit reward")
+			g.interact()
+			check(reward.opened and g.kit.bag.back().tier>=2,"Guaranteed treasure")
+			g.kit.bag.pop_back()
+			g.pos = g.world.arena
+			g.interact()
+			check(not g.below and g.mode=="play" and g.pos==site.pos and g.land_seed==before_land,"Stable return from lair")
+			g.interact()
+			check(g.lair() and not g.boss and g.world.props.any(func(p):return p.get("opened",false)),"No duplicate loot on revisit")
+			g.interact()
 		g.pos = d.pos
+		g.refresh()
 		g.interact()
-		check(g.below and g.region==i,"Enter chosen dungeon")
+		check(g.below and g.region==i and g.depth==1,"Enter unsealed dungeon")
+		if stage==0:
+			var first = g.land_seed
+			g.pos = g.world.arena
+			g.enemies.pop_back()
+			var survivors = g.enemies.size()
+			g.rested = true
+			g.interact()
+			check(g.depth==2 and g.land_seed!=first and not g.boss,"Change floors")
+			g.testing = false
+			g.save_game()
+			var old = g.snapshot()
+			var xp = g.kit.xp
+			g.kit.reset()
+			g.testing = true
+			g.travel(4,false)
+			g.resume_game()
+			check(g.snapshot()==old and g.kit.xp==xp and g.wards==[5,6,7],"Save round trip")
+			g.interact()
+			check(g.below and g.depth==1 and g.land_seed==first and g.enemies.size()==survivors and g.rested,"Restore floor on ascent")
+			g.pos = g.world.start
+			g.interact()
+			check(not g.below and g.world.props.any(func(o): return o.pos==old_chest and o.opened),"Surface state restored")
+			check(g.land_seed==before_land and g.mode=="play","Retreat keeps the biome")
+			DirAccess.remove_absolute(g.save_path)
+			g.interact()
 		var names = []
 		for depth in range(1,4):
 			names.append(g.world.floor_name)
@@ -182,6 +234,8 @@ func run():
 	g.fresh()
 	g.invulnerable = 0
 	g.fight.harm(g,1000,Vector2.ZERO)
+	check(g.mode=="dying","Falling animation before defeat")
+	g.scenes.collapse(g,2.0)
 	check(g.mode=="dead","Defeat")
 	g.fresh()
 	check(g.hp>0 and g.aspects.is_empty() and g.kit.xp==0 and g.mode=="play","New run")

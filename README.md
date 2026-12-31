@@ -8,22 +8,22 @@ You wake in a forest where all the houses stand empty. Under the hills, five asp
 
 ## Your first run
 
-1. Follow the fireflies and the compass toward a distant glow. Most ruins are empty. A surface has at most two active entrances, which appear on the map as you discover them. Press **F** to enter.
-2. Move the mouse in the direction you want to face and hold left click to attack. Press **Q** to sweep a pack together, then **E** to slam the group. When a red attack marker appears, dash with **Space**.
-3. Pick up gear from fallen enemies with **F**. Your bag has 15 spaces. Break containers and structures for a chance at salvage. Even a ruined doorway still lets you pass.
-4. Make camp with **C** when the area is safe. The first camp on each floor restores health. Double-click the bow or fire staff in your bag to try it. Salvage spares, improve gear up to three times, or switch to Skills to spend XP.
-5. Descend at the far end of each floor. You can also go back the way you came. The guardian waits on the third floor and calls reinforcements. Defeat it to conquer an aspect and earn a rare item or relic. Collect the item before taking the golden gate.
-6. Watch the land change around you. Check your progress on the character screen with **V**. After conquering five aspects, press **R** to summon Fear anywhere on the surface.
+1. Follow the compass toward a distant glow. Each landscape hides three one-floor spirit lairs and a warded main dungeon. Look for wells, cellar doors and burrows. Press **F** to enter. Most ruins are empty.
+2. Use **WASD** to move and the mouse to turn. Hold **left click** to attack. Try **middle click** to gather foes with Sweep, then **right click** to Slam the group. Dash with **Space** when you see an attack marker.
+3. Search for a glint of gold behind rocks, shrubs and supplies. Break the cover and use **F** to open a chest for a Rare item or Relic. Your bag has 15 spaces. Keep an eye out for gear that increases your light radius underground.
+4. Collect materials, craft with **K** and bandage with **G**. When the area is safe, pitch a tent with **C**. You start with one camp kit and one bandage. Try the bow or fire staff in your bag at camp. Salvage spares, improve equipment or switch to Skills to spend XP.
+5. Defeat each lair guardian to claim its spirit essence and unlock a treasure chest. Once the ward breaks, descend three floors in the main dungeon. You can retreat and return. Defeat the aspect on the last floor, collect its drop, then take the golden gate to see the land change.
+6. Check your progress with **V**. After conquering all five aspects, press **R** on the surface to summon Fear.
 
 ![The character screen after conquering three aspects](docs/aspects.png)
 
 ## Aiming
 
-Move the mouse a little to the left to turn left, even after a long sweep to the right. Run with WASD independently. A chevron shows melee direction. A crosshair follows bows, crossbows, guns and staffs. Its center stays on the firing line while the outer marks open briefly on release.
+Flick to turn, then move gently across your firing line to adjust your aim. Tiny backward movements keep your heading. The spear, bow, crossbow, gun and staff have a crosshair. Other melee weapons use a chevron. Open **Settings** on the title or pause screen to switch from Balanced to Steady or Quick. You can bind crowd control to a spare key or mouse button. Lightweight effects reduce particles and fog, and cap rendering at 40 FPS. This is the browser default.
 
 ![A bow aimed diagonally with a crosshair above the path](docs/aim.png)
 
-Menus open with a centered gold cursor. Hold **Tab** during play to use the cursor without opening a menu. With Blink learned, the landing ring shows where **Tab + 3** will take you. Press **3** by itself to Blink along your aim. Let go of Tab to return to directional control.
+Menus open with a centered gold cursor. Hold **Tab** during play to use the cursor without opening a menu. With Blink learned, the landing ring shows where **Tab + 3** will take you. Press **3** by itself to Blink along your aim. With the staff, use **Tab + middle click** to place a gravity well at the purple ring. Release Tab to return to directional control.
 
 The browser captures mouse movement during play. Press **P** to pause and release the mouse. If the browser blocks capture, click inside the game to try again.
 
@@ -32,17 +32,20 @@ The browser captures mouse movement during play. Press **P** to pause and releas
 | Input | Action |
 | --- | --- |
 | WASD or arrow keys | Run |
-| Move mouse | Turn toward your latest mouse movement. Stop moving the mouse to keep your aim |
+| Move mouse | Flick to turn, nudge to adjust, stop to hold aim |
 | Hold Tab | Bring up a centered pointer for HUD buttons or ground targeting |
 | Hold Tab and press 3 | Blink to the marked landing within range after learning Blink |
 | Hold left mouse or J | Attack |
-| Space, Shift or right mouse | Dash in your movement direction or along your aim while standing still |
-| Q then E | Sweep then Slam |
+| Space or Shift | Dash in your movement direction or along your aim while standing still |
+| Middle mouse or Q | Weapon crowd control, configurable in Settings |
+| Right mouse or E | Weapon heavy attack |
 | 1, 2, 3 | Frost Nova, Whirl and Blink after training |
-| F | Pick up, enter or leave |
+| F | Open a chest, pick up, enter or leave |
 | B | Inspect gear or drop an item |
-| C | Camp, change gear, salvage and train |
-| Tab in camp | Switch between equipment and skills |
+| K | Craft and use supplies in the field or at camp |
+| G | Use a bandage |
+| C | Pitch or reopen camp, change gear, salvage and train |
+| Tab in camp | Cycle equipment, skills and crafting |
 | V | Character, stats, equipment and conquered aspects. Choose a portrait with 1–5 |
 | M | Map, floor plan and tracking for discovered entrances |
 | H | Field guide |
@@ -52,13 +55,41 @@ The browser captures mouse movement during play. Press **P** to pause and releas
 
 The game autosaves locally every 12 seconds, when you pause, at camp and between areas. Choose **Continue** on the title screen to resume. The browser and each desktop installation keep separate saves. Browser storage must be enabled. Death ends the run, including its gear, aspects and skills.
 
-**Upgrading from 1.0** — Continue brings your gear, skills, XP and defeated guardians into a safe surface clearing. The new maps replace the old layout. Choose New dream for the new progression curve from the start.
+**Older saves** carry gear, XP, skills, parts and conquered aspects into a safe clearing. Earlier maps, dropped items, camp locations and partial dungeon progress are replaced by the new layout.
 
 ![The original clearing shimmers into another landscape](docs/ripple.png)
 
+## Field crafting
+
+Break foliage for fiber, fell trees for timber and break rocks for stone. Hostile creatures can drop ichor. Supplies stack separately from gear. Press **K**, choose a recipe and press **Enter** to craft or **Space** to use it.
+
+| Recipe | Materials | Effect |
+| --- | --- | --- |
+| Bandage | 3 fiber | Restores 40 HP in 3 seconds. Moving, attacking or taking damage interrupts it and keeps the bandage. |
+| Camp kit | 2 fiber, 3 timber, 2 stone | Pitch a tent with C to heal fully. Reopening that tent costs nothing and gives no further heal. |
+| Dawn oil | 2 ichor, 1 timber | Adds 20% power and 40 pixels of light radius for a minute |
+| Stoneskin | 2 ichor, 2 stone | Adds 15% armor for a minute, up to 65% |
+| Swift tea | 1 ichor, 1 fiber | Adds 18% movement speed and 12% attack speed for a minute |
+
+![Crafting supplies in the field](docs/craft.png)
+
 ## Combat and equipment
 
-Ordinary foes award 2 XP each and have a 5% chance to drop gear, usually common. Guardians grant 60 XP and three parts. Summoned enemies grant no XP or loot. Dash I costs 100 XP. Later ranks get more expensive, so plan your build as you explore.
+Use a control attack to mark the swarm, then hit the marked targets with a heavy attack.
+
+| Weapon | Crowd control | Heavy attack |
+| --- | --- | --- |
+| Sword | Sweep | Slam |
+| Axe | Hook | Cleave |
+| Hammer | Tremor | Quake |
+| Spear | Trip | Skewer |
+| Bow | Wildfire | Longshot |
+| Crossbow | Net | Fuse Bolt |
+| Flintlock | Blast | Cannon |
+| Staff | Gravity | Cataclysm |
+| Elemental blade | Seal | Spellwave |
+
+Ordinary foes award 2 XP each and have a 5% chance to drop gear, usually common. Spirit guardians grant 25 XP and two parts. Aspects grant 60 XP and three parts. Summoned enemies grant no XP or loot. Dash I costs 100 XP. Later ranks get more expensive, so plan your build as you explore.
 
 ![Judgment in the Cinder Vault](docs/vault.png)
 
@@ -88,6 +119,8 @@ godot --headless --script res://camp/test_camp.gd
 godot --headless --script res://world/check_layouts.gd
 godot --headless --script res://tests/run.gd
 godot --headless --script res://tests/controls.gd
+godot --headless --script res://tests/moves.gd
+godot --headless --script res://tests/edges.gd
 godot --headless --script res://tests/balance.gd
 godot --headless --script res://tests/traversal.gd
 godot --headless --script res://tests/traversal.gd -- --match
@@ -103,6 +136,6 @@ Open [localhost](http://127.0.0.1:8080/) to play locally. Other export presets a
 
 See [the project guide](CONTRACT.md) for code and artwork, [the completed backlog](BACKLOG.md) for scope, and [the test notes](tests/README.md) for coverage.
 
-The original soundtrack uses three instrumental cues made with Sound. Wayfarer plays outdoors, Drift underground and Dread in boss battles. Action sounds are synthesized in Godot. The title and ending use [two still illustrations created with ImageGen](assets/ART.md). In-game terrain, actors, effects and gear use custom pixel art.
+The original soundtrack uses three instrumental cues made with Sound. Wayfarer plays outdoors, Drift underground and Dread in boss battles. Action sounds are synthesized in Godot. The title, endings and secret room use [illustrations created with ImageGen](assets/ART.md). In-game terrain, actors, effects and gear use custom pixel art.
 
 [Godot and third-party notices](assets/Godot-CREDITS.txt) · [Cinzel license](assets/fonts/Cinzel-OFL.txt) · [Nunito license](assets/fonts/Nunito-OFL.txt)
