@@ -342,7 +342,9 @@ func _item_detail(c:CanvasItem, kit, art, rects:Dictionary) -> void:
 	if item.slot=="weapon":
 		var pair = Techniques.PAIRS[item.kind]
 		_text(c,Rect2(936,182,258,21),kind_label,SOFT,16)
-		_text(c,Rect2(936,204,258,21),"%s  +  %s" % [pair[1].capitalize(), pair[0].capitalize()],MINT,15)
+		var reduction = Catalog.bonuses(item,1 if preview else 0).get("recharge",0.0)
+		var times = "%s %.1fs   /   %s %.1fs" % [pair[1].capitalize(),Techniques.cooldown(pair[1],reduction),pair[0].capitalize(),Techniques.cooldown(pair[0],reduction)]
+		_text(c,Rect2(936,204,258,21),times,MINT,15)
 	else:
 		_text(c,Rect2(936,189,258,29),kind_label,SOFT,17)
 	c.draw_rect(Rect2(846,232,348,1),EDGE)

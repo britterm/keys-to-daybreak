@@ -56,7 +56,7 @@ const WEAPONS = {
 	"bow":["bow",0.36,320,0,70],"crossbow":["crossbow",0.62,440,0,145],
 	"gun":["gun",0.81,585,0,200],"staff":["cast",0.43,270,0,58],
 	"blade":["brand",0.38,54,1.2,82]}
-const DELAYS = {"dash":1.08,"sweep":2.7,"slam":3.3,"nova":6.5,"whirl":5.0,"blink":4.2}
+const DELAYS = {"dash":1.08,"nova":6.5,"whirl":5.0,"blink":4.2}
 const LENGTHS = {"dash":0.165,"sweep":0.32,"slam":0.45,"nova":0.4,"whirl":0.62,"blink":0.24}
 const COLORS = {"slash":Color("f9e7bd"),"pierce":Color("ffd985"),"blunt":Color("ffb96f"),"fire":Color("ff7846"),"frost":Color("81eaff"),"lightning":Color("d5a2ff")}
 const RANGED = ["bow","crossbow","gun","staff"]
@@ -170,10 +170,10 @@ func begin(g,id,ground=null):
 		g.action = weapon[0]
 		g.cooldown.attack = weapon[1]/g.stats.haste
 		g.act_len = g.cooldown.attack*0.92
-	elif moves.TIMES.has(id):
+	elif moves.TIMES.has(id) or moves.SWORD_DELAYS.has(id):
 		g.action = id
-		g.act_len = moves.TIMES[id][0]
-		g.cooldown[id] = moves.TIMES[id][1]
+		g.act_len = LENGTHS[id] if moves.SWORD_DELAYS.has(id) else moves.TIMES[id][0]
+		g.cooldown[id] = moves.cooldown(id,g.stats.recharge)
 	else:
 		g.action = id
 		g.act_len = LENGTHS[id]

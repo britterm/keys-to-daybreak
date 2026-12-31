@@ -66,3 +66,9 @@ A top-down, real-time Godot roguelike. A lone traveler wakes in a dream emptied 
 - [x] Increase equipment drops, diversify weapon finds and give heavy attacks a short stun in exchange for damage.
 - [x] Add an opt-in playtest menu for regions, levels, guardians and equipment, isolated from normal saves.
 - [x] Test route lengths, encounters, weapon damage, saves and browser selectors. Publish and verify the builds.
+
+## 1.5 · The living wilds
+- [x] Improve ordinary and guaranteed treasure quality with each conquered aspect.
+- [x] Lengthen control and heavy cooldowns and add weapon-specific cooldown bonuses.
+- [x] Refine the regional landscapes, natural entrances, trees, weather, structures, shadow tendrils and underground artwork.
+- [x] Verify progression, timing, artwork, persistence and exports. Publish the browser game and downloads.

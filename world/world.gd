@@ -131,6 +131,7 @@ var _passable = PackedByteArray()
 var _tiles: Array = []
 var _edges: Array = []
 var _roads: Array = []
+var _pavers: Array = []
 var _trail_cells = {}
 var _shrubs: Array = [] # Indexed by tile row to cull offscreen foliage.
 var _dust: Array = []
@@ -155,7 +156,7 @@ func build(region: int, underground: bool, seed_value: int, depth: int = 0, entr
 	shore = Vector2.INF
 	_wet = Vector2i(-1,-1)
 	_rng.seed = seed_value
-	for list in [doors, ruins, props, spawns, route, _groves, _webs, _friezes, _tiles, _edges, _roads, _shrubs, _dust, _lamps, _ripples, _deep, _pool_life, _floor_marks]:
+	for list in [doors, ruins, props, spawns, route, _groves, _webs, _friezes, _tiles, _edges, _roads, _pavers, _shrubs, _dust, _lamps, _ripples, _deep, _pool_life, _floor_marks]:
 		list.clear()
 	_groups.clear()
 	_trail_cells.clear()
@@ -636,6 +637,9 @@ func _path(a: Vector2,b: Vector2) -> void:
 		p = p.round()
 		_roads.append([p,ART["path%d_%d"%[_region,_rng.randi_range(0,4)]]])
 		var tile = Vector2i(p/TILE)
+		# Ground accents never advance the saved map random stream.
+		if i%6==1 and (tile.x+tile.y)%3!=0:
+			_pavers.append([p,ART["stones%d_%d"%[_region,posmod(tile.x*3+tile.y,4)]]])
 		_trail_cells[tile] = true
 		for d in DIRS: _trail_cells[tile+d] = true
 
@@ -777,7 +781,8 @@ func _tile_map() -> void:
 					_dust.append([p,ART[accent+str(_region)]])
 				if not _trail_cells.has(cell) and _rng.randf()<0.115:
 					var k = posmod(int(sin(y*0.18+x*0.21)*3+cos(x*0.23)),4)
-					_shrubs[y].append([p+_vec(6,6),ART["flora%d_%d"%[_region,k]]])
+					var herb = "meadow" if (x+2*y)%2==0 else "flora"
+					_shrubs[y].append([p+_vec(6,6),ART["%s%d_%d"%[herb,_region,k]]])
 				elif _rng.randf() < (0.54 if not _trail_cells.has(cell) else 0.12):
 					var flower = _choose([0,0,0,1,2,2,3,4,4])
 					_shrubs[y].append([p+_vec(10,10),ART["tuft%d_%d"%[_region,flower]]])
@@ -832,6 +837,14 @@ func ground(c: CanvasItem,view: Rect2,t: float) -> void:
 		c.draw_rect(Rect2(at,Vector2(7,1)),color)
 		c.draw_rect(Rect2(at+Vector2(5,-2),Vector2(4,1)),color)
 		if _below: _light(c,at,3,73,alpha)
+		elif alpha>0.72:
+			var shine = Color("fff8d8",minf((alpha-0.72)*5.7,0.85))
+			c.draw_rect(Rect2(at+Vector2(2,-2),Vector2(1,5)),shine)
+			c.draw_rect(Rect2(at+Vector2(1,0),Vector2(3,1)),shine)
+		elif _region==2 and not low_detail:
+			var ripple = fposmod(t*0.87+p.x*0.886+p.y*0.44,1.0)
+			for side in [-1,1]:
+				c.draw_rect(Rect2(p+Vector2(side*round(7*ripple),side),Vector2(3,1)),Color(WATER[2],(1-ripple)*0.73))
 	for parts in _pool_life:
 		if not ext.has_point(parts[0]):continue
 		var at = parts[0]+Vector2(round(sin(t*1.3+parts[0].x)),0)
@@ -840,6 +853,9 @@ func ground(c: CanvasItem,view: Rect2,t: float) -> void:
 		if ext.has_point(mark[0]):
 			var tint = Color(1,1.06,1.2) if _region==1 else Color.WHITE
 			c.draw_texture_rect_region(SHEET,Rect2(mark[0]-Vector2(28,28),mark[1].size),mark[1],tint)
+	for mark in _pavers:
+		if ext.has_point(mark[0]):
+			c.draw_texture_rect_region(SHEET,Rect2(mark[0]-Vector2(21,13),mark[1].size),mark[1],Color(1,1,1,0.68))
 	if _depth==3 and view.grow(116).has_point(arena):
 		_stamp(c,"seal%d"%_region,arena,Vector2(0.5,0.5),Color(1,1,1,0.77+sin(t*1.72)*0.18))
 		_light(c,arena,_region,210,0.26+sin(t*1.72)*0.14)
@@ -889,6 +905,8 @@ func ground(c: CanvasItem,view: Rect2,t: float) -> void:
 	for door in doors:
 		if not expanded.has_point(door.pos): continue
 		_stamp(c,"shadow1",door.pos-Vector2(0,4),Vector2(0.5,0.5))
+		if door.get("cleared",false):
+			_stamp(c,"blessing",door.pos,Vector2(0.5,0.5),Color(1,1,1,0.84+0.12*sin(2.5*t)))
 
 func prop(c: CanvasItem,obj: Dictionary,t: float) -> void:
 	var p = obj.pos
@@ -916,6 +934,10 @@ func prop(c: CanvasItem,obj: Dictionary,t: float) -> void:
 		p.y += 40 if FACADES.find(s)<5 else 32
 		_stamp(c,"shadow2",p-Vector2(0,5),Vector2(0.5,0.5))
 		_stamp(c,obj.tile,p,anchor)
+		# The vines share the facade's depth so the traveler stays in front.
+		for door in doors:
+			if not door.get("cleared",false) and door.pos.distance_squared_to(p)<36:
+				_tendrils(c,door.pos+Vector2(0,-8),t)
 		return
 	if s=="tree":
 		_stamp(c,"shadow1",p+Vector2(6,-3),Vector2(0.5,0.5))
@@ -965,13 +987,13 @@ func weather(c: CanvasItem,view: Rect2,t: float) -> void:
 		if _region in [1,2]: strength *= 1.18
 		c.draw_texture_rect_region(SHEET,Rect2((p-Vector2(502,254)).round(),Vector2(502,254)),ART.gloom,Color(0.91,0.97,1,strength))
 	if not _below and _region in [0,1,4]:
-		for i in range(5):
-			var x = fposmod(i*211-view.position.x*0.76+t*6,965)-45+view.position.x
-			var p = Vector2(x,view.position.y)
-			var width = 14+(i*31)%54
-			var wash = Color("ffefb3")
-			wash.a = 0.047+sin(t*0.7+i)*0.019
-			c.draw_colored_polygon(PackedVector2Array([p,p+Vector2(width,0),p+Vector2(width-174,view.size.y),p+Vector2(-183,view.size.y)]),wash)
+		# Feathered bands of warm light drift above the canopy.
+		for i in range(3 if low_detail else 5):
+			var x = fposmod(i*211-view.position.x*0.76+t*6,1030)-210+view.position.x
+			var at = Vector2(x,view.position.y-40+22*sin(t*0.31+i*2.07))
+			var tint = Color("ffe2c5") if _region==1 else Color("ffe2fc") if _region==4 else Color.WHITE
+			tint.a = 0.76+0.21*sin(t*0.72+i)
+			c.draw_texture_rect_region(SHEET,Rect2(at.round(),Vector2(325,392)),ART["shaft%d"%(i%3)],tint)
 	var count = 72 if _below else [52,65,159,127,72][_region]
 	if low_detail: count = count/2
 	var rain = not _below and _region==2
@@ -1002,24 +1024,25 @@ func weather(c: CanvasItem,view: Rect2,t: float) -> void:
 			c.draw_rect(Rect2(at,Vector2.ONE*size),color)
 			if i%9==0 and not (_region==3 and not _below):
 				_light(c,at,_region if _below else 0,16,color.a*0.59)
-	if not _below and _region in [0,1,4]:
-		for i in range(7):
+	if not _below:
+		for i in (3 if low_detail else 6):
 			var center = Vector2(i*191+77,i*109+44)-view.position
-			var flap = int(sin(t*13+i*1.8)>0)
+			var flap = posmod(floori(t*(14+i)+i),4)
 			var offset = Vector2(sin(t*1.27+i)*21,cos(t*2.04+i*0.7)*12+sin(t*3.9+i)*4)
 			var at = (center.posmodv(view.size+Vector2(75,60))+offset+view.position-Vector2(36,30)).round()
-			var wing = Color("adfbff") if i%2==1 else Color("ffe083")
-			c.draw_rect(Rect2(at,Vector2(1,3)),Color("302845"))
-			for side in [-1,1]:
-				c.draw_rect(Rect2(at+Vector2(side*(flap+1)-flap,-1),Vector2(flap+1,3)),wing)
-				c.draw_rect(Rect2(at+Vector2(side,2),Vector2(1,1)),Color("fff3ca"))
+			if _region==2: _light(c,at,2,35,0.38)
+			_stamp(c,"wings%d_%d"%[_region,flap],at,Vector2(0.5,0.5),Color(1,1,1,0.86))
 	# The corruption curls around each uncleared opening. The same wind
 	# lifts clean sparks from the stones after its guardian falls.
 	for door in doors:
 		if not view.grow(121).has_point(door.pos): continue
 		var p = door.pos+Vector2(0,-8)
 		if not door.get("cleared",false):
-			_tendrils(c,p,t)
+			for i in 9:
+				var phase = fposmod(0.43*t+i*0.629,1.0)
+				var dx = (19+9*(i%5)+6*sin(t+i+phase*6))*(1 if i%2 else -1)
+				var mote = p+Vector2(round(dx),round(6-77*phase))
+				c.draw_rect(Rect2(mote,Vector2.ONE*2),Color(Color("ff81de"),sin(phase*PI)))
 			continue
 		var pulse = 0.8+sin(t*2.7)*0.15
 		_light(c,p-Vector2(0,23),2,127,pulse)
@@ -1041,35 +1064,6 @@ func _tendrils(c: CanvasItem,p: Vector2,t: float) -> void:
 	var veil = ART.gloom
 	var extent = Vector2(177,121)+Vector2(11,8)*breath
 	c.draw_texture_rect_region(SHEET,Rect2((p-extent*Vector2(0.5,0.71)).round(),extent),veil,Color(0.65,0.51,0.9,0.95))
-	for side in [-1,1]:
-		for arm in (2 if low_detail else 3):
-			# An upright spiral, a reaching arm and a low creeping root.
-			var phase = t*(1.49+arm*0.36)+side*1.3+arm*2.37+p.x*0.01
-			var points = PackedVector2Array()
-			var rim = PackedVector2Array()
-			var root = p+Vector2(side*(14+arm*3),3+arm*2)
-			var cursor = Vector2.ZERO
-			var heading = [1.24,0.59,-0.035][arm]
-			var step = [5.1,4.8,3.55][arm]
-			for j in 25:
-				var f = j/24.0
-				var sway = (0.45+0.22*f)*sin(f*10.4-phase)
-				var curl = smoothstep(0.62,1.0,f)*(2.7+sin(phase)*0.67)
-				var angle = heading+sway+(curl if arm!=0 else -curl)
-				var q = root+Vector2(side*cursor.x,-cursor.y).round()
-				points.append(q)
-				rim.append(q+Vector2(side*round(2.0*(1-f)),-1))
-				cursor += Vector2.from_angle(angle)*step
-			# Taper from a thick root to a hairline tip. The moving band
-			# of violet catches one edge while the center stays ink-dark.
-			c.draw_polyline(points.slice(0,18),Color("30183f86"),7)
-			c.draw_polyline(points.slice(0,9),Color("181026"),8)
-			c.draw_polyline(points.slice(7,16),Color("181026"),5)
-			c.draw_polyline(points.slice(0,21),Color("100c1e"),3)
-			c.draw_polyline(points,Color("110825"),1)
-			var offset = int(fposmod(t*4+arm*3,13))
-			c.draw_polyline(rim.slice(offset,offset+8),Color("a973d5bf"),1)
-			for i in 3:
-				var progress = fposmod(phase*0.25+i/3.0,1.0)
-				var at = points[int(23*progress)]+Vector2(side*sin(progress*8)*6,-16*progress).round()
-				c.draw_rect(Rect2(at,Vector2(2,2)),Color(Color("ba7bdc"),sin(progress*PI)))
+	var frame = posmod(floori(t*14+p.x*0.05),40)
+	var src = ART["briar%d"%frame]
+	c.draw_texture_rect_region(SHEET,Rect2(p-Vector2(112,103),src.size),src)

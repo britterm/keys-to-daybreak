@@ -207,7 +207,7 @@ func take(item:Dictionary) -> bool:
 
 
 func stats() -> Dictionary:
-	var values = {"hp":100.0 + ranks.get("vigor",0) * 12.0, "speed":1.0 + ranks.get("fleet",0) * 0.05,
+	var values = {"recharge":0.0,"hp":100.0 + ranks.get("vigor",0) * 12.0, "speed":1.0 + ranks.get("fleet",0) * 0.05,
 		"power":1.0 + ranks.get("might",0) * 0.08, "armor":ranks.get("guard",0) * 0.04,
 		"haste":1.0 + ranks.get("tempo",0) * 0.06, "dash":1.0 - ranks.get("dash",0) * 0.05, "crit":0.05,"light":0.0}
 	if buffs.oil > 0.0:

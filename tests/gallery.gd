@@ -61,6 +61,11 @@ func run():
 	game.run_time = 22
 	game.open_bag(true)
 	await snap("camp")
+	game.kit.bag.append(game.kit.Catalog.variant("staff",3,2))
+	game.kit._select_item(2)
+	await snap("recharge")
+	game.kit.bag.pop_back()
+	game.kit._select_slot("weapon")
 	game.kit.skills = true
 	await snap("skills")
 	game.mode = "map"
@@ -171,6 +176,28 @@ func run():
 	await snap("studio")
 	game.mode="note"
 	await snap("letter")
+	game.aspects.clear()
+	game.called = false
+	for i in 5:
+		game.travel(i,false)
+		game.enemies.clear()
+		game.chapter = 0
+		game.run_time = 48
+		var d = game.world.doors[0]
+		game.pos = d.pos+Vector2(46,39)
+		game.cam = game.camera_target()
+		game.refresh()
+		game.note_life = 0
+		game.t = 9.21
+		await snap("door15_"+str(i))
+		d.cleared = true
+		await snap("clear15_"+str(i))
+		game.pos = game.world.doors[1].pos+Vector2(12,23)
+		game.cam = game.camera_target()
+		await snap("well15_"+str(i))
+		game.pos = game.world.ruins[0]+Vector2(53,10)
+		game.cam = game.camera_target()
+		await snap("ruin15_"+str(i))
 	game.mode="play"
 	game.finish(false)
 	game.scenes.collapse(game,.7)

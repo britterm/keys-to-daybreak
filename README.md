@@ -1,6 +1,6 @@
 # Aspects of Fear
 
-[**Play in a desktop browser**](https://britterm.github.io/keys-to-daybreak/) · [Playtest selector](https://britterm.github.io/keys-to-daybreak/?debug=true) · [Download for macOS, Windows or Linux](https://github.com/britterm/keys-to-daybreak/releases/latest)
+[**Play in a desktop browser**](https://britterm.github.io/keys-to-daybreak/?v=1.5.0) · [Playtest selector](https://britterm.github.io/keys-to-daybreak/?debug=true&v=1.5.0) · [Download for macOS, Windows or Linux](https://github.com/britterm/keys-to-daybreak/releases/latest)
 
 You wake in a forest where all the houses stand empty. Under the hills, five aspects of fear have taken shape. Conquer Isolation, Failure, Loss, Judgment and the Unknown. Then call Fear into the daylight and find out what happens when you wake.
 
@@ -17,9 +17,15 @@ You wake in a forest where all the houses stand empty. Under the hills, five asp
 
 ![The character screen after conquering three aspects](docs/aspects.png)
 
+Watch the doorways. Living thorns curl around unfinished entrances. After you clear one, a golden wreath and drifting lights mark the way back.
+
+![An overgrown entrance in Violet Fen](docs/entrance.png)
+
+[See the glow of a cleared entrance](docs/cleansed.png)
+
 ## Playtest mode
 
-[Open the level selector](https://britterm.github.io/keys-to-daybreak/?debug=true) to try a fight without loading or changing your campaign. From source use `godot -- --playtest`. Desktop builds accept the same trailing `-- --playtest` arguments.
+[Open the level selector](https://britterm.github.io/keys-to-daybreak/?debug=true&v=1.5.0) to try a fight without loading or changing your campaign. From source use `godot -- --playtest`. Desktop builds accept the same trailing `-- --playtest` arguments.
 
 Choose a landscape, then a destination. Pick a guardian to go straight to a miniboss fight or select a whole lair to fight your way there. Use the arrows to switch weapon family, variant, upgrade tier and prior aspects. Prior aspects change your training, armor and enemy scaling. The final Fear encounter always counts five aspects.
 
@@ -107,7 +113,22 @@ Each biome has five distinct regular enemies, including a local swarm creature. 
 
 Heavy strikes briefly stun ordinary enemies for 0.42 seconds and bosses for 0.18 seconds. Boss windups resume after a stun. Very large heavy hits have diminishing returns against bosses. Minibosses and aspects give more warning and more time between attacks.
 
-Ordinary foes award 1–2 XP each and have a 7.5% chance to drop gear, usually common. Weapons make up 55% of random finds. Fresh weapon rolls avoid your previous three weapon families. Each family has three additional designs with distinct handling, conditional perks and four named tiers. For example, Stone Choir rewards standing still, while Silverwing rewards movement.
+Ordinary foes award 1–2 XP each and have a 7.5% chance to drop gear. Weapons make up 55% of random finds. Fresh weapon rolls avoid your previous three weapon families. Each family has three additional designs with distinct handling, conditional perks and four named tiers. For example, Stone Choir rewards standing still, while Silverwing rewards movement.
+
+Gear quality rises with every aspect you conquer, whatever order the landscapes appear in. The first three columns of odds apply when an ordinary gear drop occurs. Every treasure roll gives at least a Rare item.
+
+| Aspects conquered | Fine or better | Rare or better | Relic | Relic from treasure |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 19% | 3.4% | 0.3% | 13% |
+| 1 | 29% | 6.5% | 0.8% | 19% |
+| 2 | 40% | 10.5% | 1.5% | 26% |
+| 3 | 52% | 15.5% | 3% | 35% |
+| 4 | 64% | 22% | 5% | 45% |
+| 5 | 70% | 27% | 7.5% | 55% |
+
+In each family, one weapon line shortens both the heavy and crowd-control cooldowns. Look for **Cooldown cut** in your bag. Common weapons in those lines save 4%, Fine 5%, Rare 6% and Relic 7%. Each upgrade adds half a percentage point. For example, Winter Bell +3 cuts both timers by 7.5%. The item card shows the resulting times in seconds.
+
+![The Unbroken Sky staff shortens Gravity and Cataclysm](docs/recharge.png)
 
 Spirit guardians grant 25 XP and two parts. Aspects grant 60 XP and three parts. Summoned enemies grant no XP or loot. Dash I costs 100 XP. Later ranks get more expensive, so plan your build as you explore.
 
@@ -143,6 +164,7 @@ godot --headless --script res://tests/moves.gd
 godot --headless --script res://tests/edges.gd
 godot --headless --script res://tests/playtest.gd
 godot --headless --script res://tests/regioncombat.gd
+godot --headless --script res://tests/progression.gd
 godot --headless --script res://tests/balance.gd
 godot --headless --script res://tests/traversal.gd
 godot --headless --script res://tests/traversal.gd -- --match

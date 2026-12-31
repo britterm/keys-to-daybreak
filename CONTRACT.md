@@ -22,7 +22,7 @@ Settings in `src/options.gd` persist independently of a run. Fast, coherent stro
 ## Rendering
 
 - `art/art.gd` assembles and caches individual pixel layers. It applies each attack pose to the currently equipped parts. `sprites.gd`, `beasts.gd` and `aspects.gd` define palettes and sprite patterns.
-- `world/land.png` and `world/atlas.gd` are generated together by `python3 world/make_atlas.py` with Pillow installed. The checked-in files are sufficient to play. Reimport after regenerating.
+- `world/land.png` and `world/atlas.gd` are generated together by `python3 world/make_atlas.py` with Pillow installed. The generator calls `world/wilds.py` for entrance animation frames, flower beds, paving and light shafts. The checked-in files are sufficient to play. Reimport after regenerating.
 - `src/effects.gd` draws terrain, telegraphs, actors and scenery sorted by height, particles, trails, weather and floating damage.
 - `src/vision.gd` extends the world renderer with small ordered dither masks cut out of foreground props and a radial light in dungeons. The masks use a world-aligned Bayer grid.
 - `src/interludes.gd` controls the fall, fade and secret room. `src/frame.gd` caches interface ornamentation.

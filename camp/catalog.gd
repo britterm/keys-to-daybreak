@@ -70,7 +70,7 @@ const RINGS := [
 	["Jade ring", "Swallowtail", Color("79d579"), "speed", 0.05],
 	["Amethyst ring", "Hourglass", Color("d9a3ff"), "haste", 0.065]
 ]
-const LABELS := {"hp":"Health", "armor":"Armor", "power":"Power", "crit":"Critical", "haste":"Attack speed", "speed":"Run speed", "light":"Light radius"}
+const LABELS := {"hp":"Health", "armor":"Armor", "power":"Power", "crit":"Critical", "haste":"Attack speed", "speed":"Run speed", "light":"Light radius", "recharge":"Cooldown cut"}
 const PATHS := [["dash","blink","fleet"], ["vigor","nova","guard"], ["might","whirl","tempo"]]
 # Costs per rank, prerequisite, effect, tactical note, hotkey.
 const SKILLS := {
@@ -161,19 +161,25 @@ static func ring(index:int, tier:int) -> Dictionary:
 	return item
 
 
+# Rows follow the traveler's journey, independent of randomized biome order.
+# Cumulative probabilities for Relic, Rare or higher, Fine or higher.
+const FIND_ODDS = [
+	[0.003,0.034,0.19], [0.008,0.065,0.29], [0.015,0.105,0.40],
+	[0.030,0.155,0.52], [0.050,0.220,0.64], [0.075,0.270,0.70]
+]
+const TREASURE_RELIC = [0.13,0.19,0.26,0.35,0.45,0.55]
+
+static func loot_tier(progress:int, treasure:bool, roll:float) -> int:
+	var stage = clampi(progress,0,FIND_ODDS.size()-1)
+	if treasure: return 3 if roll<TREASURE_RELIC[stage] else 2
+	var odds = FIND_ODDS[stage]
+	for i in 3:
+		if roll<odds[i]: return 3-i
+	return 0
+
+
 static func loot(rng:RandomNumberGenerator, depth:int, rare:bool, recent_weapons:Array=[]) -> Dictionary:
-	# Keep ordinary finds mostly common even after four conquered aspects.
-	var roll = rng.randf()
-	var progress = clampi(depth, 0, 5)
-	var tier = 0
-	if rare:
-		tier = 3 if roll < 0.13 + progress*0.025 else 2
-	elif roll < 0.003 + progress*0.001:
-		tier = 3
-	elif roll < 0.034 + progress*0.005:
-		tier = 2
-	elif roll < 0.19 + progress*0.014:
-		tier = 1
+	var tier = loot_tier(depth,rare,rng.randf())
 	var category = rng.randf()
 	if category < 0.55:
 		# Filter families only after determining rarity and category, so find
@@ -191,8 +197,14 @@ static func loot(rng:RandomNumberGenerator, depth:int, rare:bool, recent_weapons
 	return garment(SLOTS[rng.randi_range(0, 5)], rng.randi_range(0, 2), tier)
 
 
+# One of the three variant lines per family. Look up the style at runtime
+# so existing inventory gets the same bonuses without rewriting the save.
+const QUICK_STYLE = {"sword":2,"axe":2,"hammer":2,"spear":1,"bow":3,"crossbow":3,"gun":2,"staff":3,"blade":1}
+
 static func bonuses(item:Dictionary, extra_level:int=0) -> Dictionary:
 	var result = {}
+	if item.slot=="weapon" and item.has("perk") and item.style==QUICK_STYLE.get(item.kind,-1):
+		result.recharge = 0.04 + 0.01*item.tier + 0.005*(item.level+extra_level)
 	for key in item.bonuses:
 		var scale_factor := 1.0 if key in ["hp","light"] else 1000.0
 		# Improvements never make a weapon's handling penalties worse.

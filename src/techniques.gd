@@ -2,6 +2,7 @@ extends RefCounted
 
 # Each pair has one spender and one setup. The mint mark on enemies is shared
 # with the original Sweep -> Slam pair and is consumed on the first heavy hit.
+const RECHARGE_SCALE = 1.12
 const PAIRS = {
 	"sword":["slam","sweep"],"axe":["cleave","hook"],"hammer":["quake","tremor"],
 	"spear":["skewer","trip"],"bow":["longshot","wildfire"],"crossbow":["fuse_bolt","net"],
@@ -16,6 +17,12 @@ const TIMES = {
 	"cannon":[0.55,3.8,0.42],"blast":[0.38,3.5,0.26],
 	"cataclysm":[0.55,4.0,0.55],"gravity":[0.46,5.4,0.39],
 	"spellwave":[0.42,3.4,0.46],"seal":[0.35,3.9,0.41]}
+const SWORD_DELAYS = {"sweep":2.7,"slam":3.3}
+
+static func cooldown(id:String, reduction:float) -> float:
+	var base = SWORD_DELAYS[id] if SWORD_DELAYS.has(id) else TIMES[id][1]
+	return base*RECHARGE_SCALE*(1.0-reduction)
+
 const CONTROL = ["hook","tremor","trip","wildfire","net","blast","gravity","seal"]
 const FINISH = {"cleave":"Rend","quake":"Crush","skewer":"Impale","longshot":"Snipe",
 	"fuse_bolt":"Rupture","cannon":"Split","cataclysm":"Collapse","spellwave":"Unseal"}
