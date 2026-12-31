@@ -72,3 +72,11 @@ A top-down, real-time Godot roguelike. A lone traveler wakes in a dream emptied 
 - [x] Lengthen control and heavy cooldowns and add weapon-specific cooldown bonuses.
 - [x] Refine the regional landscapes, natural entrances, trees, weather, structures, shadow tendrils and underground artwork.
 - [x] Verify progression, timing, artwork, persistence and exports. Publish the browser game and downloads.
+
+## 1.6 · A quieter sleep
+- [x] Refine the traveler, every armor style, weapon designs, movement and attack poses.
+- [x] Bring out the silhouettes and movement of regional creatures, ten spirits, five aspects and Fear.
+- [x] Enrich melee impacts, projectiles, magic, hostile attacks and boss effects while preserving combat tells.
+- [x] Illustrate and stage five distinct four-panel bedtime scenes, with the traveler settling without waking.
+- [x] Play a scene on leaving each conquered aspect, before the old landscape and the dream wave. Include skip, playtest previews and save protection.
+- [x] Verify the visuals, transitions, controls, campaign and desktop and browser builds. Publish the update.

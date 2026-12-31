@@ -14,3 +14,7 @@ Run the commands in the root README after importing the project.
 - The optional matched test compares holding attack in place with moving, dodging and using abilities against Fear. It uses the same 20 seeds per strategy and weapon, two rings, mixed upgraded armor and a rare upgraded sword, lightning staff or lightning blade. The surface starts clear of other enemies. Fear can summon reinforcements. These are automated checks, not estimates of human win rates.
 
 For staged screenshots, create the ignored build directory and run `godot --resolution 1280x720 --audio-driver Dummy --script res://tests/gallery.gd`. The test scripts use separate save paths.
+
+The bedside checks verify the selector preview, aspect-specific sheets, guarded skip input, return to the portal after a quit, and the original clearing before the reveal. The integration test also plays through each bedside scene and checks that the clock and gameplay random stream stay frozen.
+
+For enlarged character sheets, run `godot --resolution 1280x720 --audio-driver Dummy --script res://tests/artwork.gd` with the build directory present. Add `-- --frames` to capture every pose in the three sequences. The script uses in-game rendering and reports sprite cache use.

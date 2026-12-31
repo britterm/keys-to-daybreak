@@ -1,6 +1,7 @@
 extends RefCounted
 
 const UP = Vector2.UP
+const Art = preload("res://src/combat_art.gd")
 var sparks = []
 var strokes = []
 var fractures = preload("res://src/fracture.gd").new()
@@ -14,9 +15,11 @@ func clear():
 
 func tag(at,text,color):
 	var pos = at + Vector2(rng.randf_range(-3,3),-10)
+	var important = text.ends_with("!") or text.begins_with("−")
 	for other in tags:
-		if other.pos.distance_to(pos)<10: pos.y -= 9
-	tags.append({"pos":pos,"text":text,"color":color,"ttl":0.64})
+		if absf(other.pos.x-pos.x)<17 and absf(other.pos.y-pos.y)<10: pos.y -= 11
+	if tags.size()>=32: tags.pop_front()
+	tags.append({"pos":pos,"text":text,"color":color,"ttl":0.64,"important":important})
 
 var spark_limit = 300
 
@@ -31,8 +34,25 @@ func stroke(kind,p,dir,r,col,duration,angle=0.0):
 func trail(p,dir,col):
 	stroke("trail",p-Vector2(0,9),dir,12,col,0.17)
 
-func arc(p,dir,r,angle,col):
-	stroke("arc",p+UP*7,dir,r,col,0.205,angle)
+func arc(p,dir,r,angle,col,style="arc"):
+	var life = 0.265 if style in ["sweep","hook","trip","slam","cleave"] else 0.205
+	stroke(style,p+UP*7,dir,r,col,life,angle)
+
+func contact(p,dir,col,critical=false):
+	var normal = dir.normalized()
+	if normal.is_zero_approx(): normal = Vector2(0.86,-0.51)
+	stroke("contact",p,normal.rotated(-0.34),17 if critical else 9,col,0.188 if critical else 0.124)
+
+func fire_weapon(p,dir,kind,col):
+	var at = p+dir*19+UP*9
+	match kind:
+		"gun","blast","cannon":
+			stroke("muzzle",at,dir,17 if kind=="gun" else 27,Color("ff8b3f"),0.33)
+		"bow","crossbow","wildfire","fuse_bolt","net","longshot":
+			stroke("release",at,dir,12 if kind in ["bow","crossbow"] else 21,col,0.16)
+		"staff","cataclysm":
+			stroke("rune",at,dir,14 if kind=="staff" else 24,col,0.25)
+
 
 func ring(p,r,col):
 	stroke("ring",p,Vector2.RIGHT,r,col,0.32)
@@ -45,7 +65,7 @@ func bolt(p,q):
 	for i in range(1,9):
 		var end = p.lerp(q,float(i)/8)
 		if i<8: end += Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(2,7)
-		line_fx(last,end,Color("d69aff"))
+		stroke("spark",last+UP*7,end-last,0,Color("bd82ff"),0.205,float(i))
 		last = end
 
 func elemental(p,element,col):
@@ -54,6 +74,7 @@ func elemental(p,element,col):
 		var ray = Vector2.from_angle(TAU*i/6+0.27)
 		match element:
 			"frost":
+				stroke("crystal",p+ray*11,ray,16,col,0.29)
 				var tip = p+ray*26
 				line_fx(p+ray*6,tip,col)
 				for side in [-1,1]:
@@ -88,6 +109,7 @@ func slam(g):
 
 func impact(p,r,col):
 	ring(p,r,col)
+	stroke("spall",p,UP,r,col,0.32)
 	burst(p,col,10,84)
 	burst(p,Color("998174"),6,78)
 
@@ -96,7 +118,7 @@ func update(dt):
 	for particle in sparks:
 		particle.p += particle.vel*dt
 		particle.vel.y += dt*183
-	for item in tags: item.pos.y -= dt*24
+	for item in tags: item.pos.y -= dt*(21+maxf(0,item.ttl-0.47)*175)
 	for pool in [sparks,strokes,tags]:
 		for i in range(pool.size()-1,-1,-1):
 			pool[i].ttl -= dt
@@ -124,9 +146,15 @@ func draw_world(g):
 	for e in g.enemies:
 		if e.hp>0 and view.grow(80).has_point(e.pos):
 			actors.append([e.pos.y,2,e])
-			if e.wind>0: tell(g,e)
+			if e.wind>0: Art.tell(g,e)
 	for item in g.drops:
 		if view.grow(24).has_point(item.pos): actors.append([item.pos.y,3,item])
+	# Paint blast radii, traps and dust on the ground. Keep silhouettes above
+	# hazards and dangerous missiles on top of friendly spell trails.
+	g.fight.draw_fx(g)
+	for s in strokes:
+		if s.kind in ["ring","trail","rune","splash","blossom","hex","sigil","web"]:
+			paint(g,s)
 	actors.sort_custom(func(a,b): return a[0]<b[0])
 	var subjects = []
 	for a in actors:
@@ -138,6 +166,7 @@ func draw_world(g):
 				if g.mode=="dying":
 					g.scenes.fallen(g)
 				else:
+					Art.invocation(g)
 					g.art.hero(g,g.pos,g.look,g.t,g.motion.length()>0,g.action,clampf(g.act_time/g.act_len,0,1),g.kit.gear)
 					if g.kit.bandage_time>0:
 						g.draw_arc(g.pos+UP*11,20,-PI/2,TAU*(1-g.kit.bandage_time/3)-PI/2,36,g.MINT,2)
@@ -147,33 +176,39 @@ func draw_world(g):
 				creature(g,obj)
 				if obj.kind!="hare": subjects.append([obj.pos,13 if obj.boss else 7,24 if obj.boss else 16,obj.phase])
 			3: drop(g,obj)
-	g.fight.draw_fx(g)
-	for s in g.shots:
-		var p = s.pos+UP*6
-		var c = g.RED if s.hostile else g.fight.COLORS[s.element]
-		var dir = s.v.normalized()
-		if s.kind in ["bow","crossbow"]:
-			g.draw_line(p-dir*12,p,g.INK,3)
-			g.draw_line(p-dir*11,p,c,1)
-			g.draw_line(p-dir*3+dir.orthogonal()*2,p,g.WHITE,1.3)
-			g.draw_line(p-dir*3-dir.orthogonal()*2,p,g.WHITE,1.3)
-		else:
-			g.draw_line(p-dir*11,p,Color(c,0.36),4)
-			g.draw_circle(p,7,Color(c,0.22))
-			g.draw_circle(p,4,c)
-			g.draw_circle(p,2,g.WHITE)
+	var expanded = view.grow(48)
+	for shot in g.shots:
+		if not shot.hostile and expanded.has_point(shot.pos): Art.projectile(g,shot)
 	fractures.air(g)
-	for s in strokes: paint(g,s)
+	var flashes = 0
+	for s in strokes:
+		if s.kind in ["ring","trail","rune","splash","blossom","hex","sigil","web"]: continue
+		if s.kind=="contact":
+			flashes += 1
+			if flashes>(5 if g.options.low else 13): continue
+		paint(g,s)
 	for s in sparks:
-		g.draw_rect(Rect2(s.p.round(),Vector2.ONE*s.size),Color(s.color,minf(s.ttl*7,1)))
+		if not expanded.has_point(s.p): continue
+		var col = Color(s.color,minf(s.ttl*7,1))
+		var at = s.p.round()
+		if not g.options.low and s.vel.length_squared()>2200 and s.ttl>0.12:
+			var tail = (at-s.vel*0.052).round()
+			g.draw_line(tail,at,Color(col,0.64),s.size*0.7)
+			g.draw_rect(Rect2(at,Vector2.ONE*minf(2,s.size)),col.lightened(0.38))
+		else:
+			g.draw_rect(Rect2(at,Vector2.ONE*s.size),col)
+	for shot in g.shots:
+		if shot.hostile and expanded.has_point(shot.pos): Art.projectile(g,shot)
 	g.world.weather(g,view,g.t)
 	g.draw_set_transform(Vector2.ZERO)
 	if g.below: g.world.darkness(g)
 	for label in tags:
 		var p = ((label.pos+offset)*2).round()
 		var alpha = minf(label.ttl*5,1)
-		g.draw_string_outline(g.ui_font,p-Vector2(64,0),label.text,HORIZONTAL_ALIGNMENT_CENTER,128,17,5,Color(g.INK,alpha))
-		g.draw_string(g.ui_font,p-Vector2(64,0),label.text,HORIZONTAL_ALIGNMENT_CENTER,128,17,Color(label.color,alpha))
+		var size = 17
+		if label.important:size = 21 if label.ttl>0.52 else 19
+		g.draw_string_outline(g.ui_font,p-Vector2(64,0),label.text,HORIZONTAL_ALIGNMENT_CENTER,128,size,5,Color(g.INK,alpha))
+		g.draw_string(g.ui_font,p-Vector2(64,0),label.text,HORIZONTAL_ALIGNMENT_CENTER,128,size,Color(label.color,alpha))
 
 func drop(g,obj):
 	var p = obj.pos
@@ -212,21 +247,6 @@ func descent(g,p):
 		g.draw_polyline(chevron,g.INK,5)
 		g.draw_polyline(chevron,col,2)
 
-func tell(g,e):
-	var p = e.target if e.attack in ["bind","vanish"] else e.pos
-	var k = 1-e.wind/e.duration
-	var red = Color("ff6752")
-	if e.attack in ["rush","pounce"]:
-		g.draw_line(p,e.target,Color(red,0.24),36 if e.boss else 22)
-		g.draw_line(p,e.target,Color(red,0.86),2)
-	elif e.attack in ["bite","bind","vanish","quake","ring"]:
-		g.draw_circle(p,e.reach,Color(red,0.1+0.11*k))
-		g.draw_arc(p,e.reach,0,TAU,42,Color(red,0.79),1.2)
-		g.draw_arc(p,e.reach*k,0,TAU,42,Color("ffd999"),1.0)
-	else:
-		g.draw_line(p,e.target,Color(red,0.48),1.4)
-		g.draw_circle(p+UP*11,4+6*k,Color(red,0.56))
-
 func creature(g,e):
 	var progress = 0.0
 	var act = ""
@@ -237,7 +257,8 @@ func creature(g,e):
 		act = "hit"
 		progress = 1-e.recover/(0.39 if e.boss else 0.18)
 	var p = e.pos
-	g.art.monster(g,p,e.kind,e.dir,g.t+e.phase,e.walk,act,progress,clampf(e.flash*9,0,1))
+	var glare = clampf(e.flash*9,0,1)
+	g.art.monster(g,p,e.kind,e.dir,g.t+e.phase,e.walk,act,progress,0.74*glare*glare)
 	if e.get("daze",0)>0:
 		for j in 3:
 			var phase = g.t*14+j*TAU/3
@@ -249,32 +270,84 @@ func creature(g,e):
 		g.draw_rect(Rect2(b,Vector2(18,3)),g.INK)
 		g.draw_rect(Rect2(b+Vector2.ONE,Vector2(16*e.hp/e.max,1)),g.RED)
 	if e.bunch>0 or e.freeze>0 or e.shock>0 or e.burn>0:
-		var col = g.MINT if e.bunch>0 else (g.fight.COLORS.frost if e.freeze>0 else (g.fight.COLORS.fire if e.burn>0 else g.fight.COLORS.lightning))
-		for i in 5:
-			var pt = p+Vector2.from_angle(g.t*5+i*TAU/5)*(e.r+4)*Vector2(1,0.45)
-			g.draw_rect(Rect2(pt,Vector2(2,2)),col)
-			if e.freeze>0:
-				g.draw_line(pt,pt+UP*(7+i),Color(col,0.65),3)
+		var radius = e.r+4
+		if e.bunch>0:
+			# An opening in the enemy's guard, ready for a finisher.
+			for i in 3:
+				var a = g.t*3.5+i*TAU/3
+				var v = Vector2.from_angle(a)*radius
+				var point = p+v*Vector2(1,0.45)
+				var edge = v.orthogonal()*Vector2(0.34,0.16)
+				g.draw_polyline(PackedVector2Array([point-edge,point+UP*2,point+edge]),g.MINT,1.7)
+		if e.freeze>0:
+			for i in range(-1,2):
+				var at = p+Vector2(i*radius*0.71,1)
+				Art.shard(g,at,UP.rotated(i*0.39),2,7+abs(i)*5,3,Color("80e6ffbe"))
+		elif e.burn>0:
+			for i in 3:
+				var rise = fposmod(g.t*1.76+i*0.33+e.phase,1.0)
+				var at = p+UP*rise*15+Vector2(6*sin(i*2+e.phase+rise),0)
+				g.draw_line(at,at+UP*(4-2*rise),Color("ff7537"),2)
+				g.draw_rect(Rect2(at.round(),Vector2.ONE*2),g.GOLD)
+		elif e.shock>0:
+			for i in [-1,1]:
+				var at = p+Vector2(i*radius,-6+2*sin(g.t*27+e.phase))
+				g.draw_polyline(PackedVector2Array([at+UP*6,at+Vector2(-2,1),at+Vector2(2,-1),at-UP*6]),Color("e4aeff"),1.4)
 
 func paint(g,s):
 	var k = 1.0-s.ttl/s.time
 	var p = s.p
 	var color = Color(s.color,1.0-k)
 	match s.kind:
+		"contact":
+			Art.collision(g,s,k)
+		"muzzle":
+			Art.muzzle(g,s,k)
 		"flame":
-			var h = s.r*(1.0-k)
-			var base = p+UP*16*k
-			var tip = base+UP*h+Vector2(4*sin(k*9),0)
-			g.draw_circle(base,8,Color(color,color.a*0.19))
-			g.draw_line(base,tip,color,4*(1.0-k))
-			g.draw_line(base,base.lerp(tip,0.7),Color("fff493",color.a),2*(1.0-k))
+			var base = p+UP*11*k
+			Art.glow(g,base,14,color,0.61*(1-k))
+			Art.flame(g,base,UP,s.r*(1-k*k),color,1-k,g.t*21+p.x)
 		"trail":
 			for i in range(-1,2):
-				var start = p+s.dir.orthogonal()*i*5
-				g.draw_line(start,start-s.dir*15,Color(color,0.56*(1-k)),3)
+				if i!=0 and g.options.low:continue
+				var start = p+s.dir.orthogonal()*i*(6+k*3)+UP*sin(k*PI+i)
+				Art.shard(g,start,s.dir,19*(1-k),6,2.7,Color(color,0.49*(1-k)))
 		"line":
-			g.draw_line(p,p+s.dir,color,4*(1.0-k))
-			g.draw_line(p,p+s.dir,Color(g.WHITE,1-k),1.3)
+			g.draw_line(p,p+s.dir,Color(color,0.35*(1-k)),4*(1-k)+1)
+			g.draw_line(p,p+s.dir,color,1.6)
+			if not g.options.low:
+				var at = p+s.dir*minf(k*1.46,1)
+				Art.star(g,at,3,Color(g.WHITE,1-k))
+		"spark":
+			var end = p+s.dir
+			if not g.options.low:
+				g.draw_line(p,end,Color(color,0.26*(1-k)),6*(1-k)+0.4)
+				if int(s.angle)%3==0 and s.dir.length_squared()>9:
+					var fork = s.dir.rotated(1.3)
+					g.draw_polyline(PackedVector2Array([p,p+fork*0.58,p+fork*0.73+s.dir*0.38,p+fork+s.dir*0.39]),color,1.2)
+			g.draw_line(p,end,color,2.7*(1-k)+0.36)
+			g.draw_line(p,end,Color(g.WHITE,1-k),1.1)
+		"ring":
+			Art.pulse(g,s,k)
+		"arc","slash","sweep","slam","cleave","chop","brand","trip","hook","bite":
+			Art.swing(g,s,k)
+		"lance":
+			Art.lance(g,s,k)
+		"crystal":
+			Art.frost(g,p,s.dir,s.r*sin(sqrt(k)*PI),color)
+		"blossom":
+			Art.blossom(g,s,k)
+		"spall":
+			Art.scatter(g,s,k)
+		"release":
+			var n = s.dir.orthogonal()
+			for i in [-1,1]:
+				var root = p+s.dir*k*9+n*i*s.r*k
+				Art.shard(g,root,s.dir.rotated(i*0.56),7,4,1.9,color)
+		"rune","hex","sigil","web":
+			Art.circle(g,s,k)
+		"thorns","pike","chain","claws","collapse":
+			Art.erupt(g,s,k)
 		"splash":
 			for j in 3:
 				var f = k-j*0.12
@@ -294,18 +367,3 @@ func paint(g,s):
 				var foam = Color(s.color.lightened(0.6),1-f)
 				g.draw_line(jet,jet.lerp(at,0.48),Color(s.color,1-f),3)
 				g.draw_rect(Rect2(jet.round(),Vector2(2,3)),foam)
-		"ring":
-			var r = s.r*(1.0-pow(1-k,3))
-			g.draw_arc(p,r,0,TAU,48,color,2.6*(1-k))
-			for i in 9:
-				var a = i*TAU/9+0.4*k
-				g.draw_arc(p,r*0.85,a,a+0.27,6,Color(g.WHITE,1-k),1.5)
-		"arc":
-			var angle = s.dir.angle()
-			var a = angle-s.angle+0.55*k
-			var b = angle+s.angle
-			var r = s.r*(0.83+0.17*k)
-			g.draw_arc(p,r-6,a,b,32,Color(s.color,0.23*(1-k)),8)
-			g.draw_arc(p,r,a,b,32,color,3*(1-k))
-			g.draw_arc(p,r+2,a+0.14,b-0.12,32,Color(g.WHITE,1-k),1.2)
-			g.draw_arc(p,r-10,a+0.3,b,32,color,1)

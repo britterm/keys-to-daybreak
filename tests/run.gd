@@ -217,7 +217,16 @@ func run():
 		g.pos = g.world.arena
 		for n in 3:
 			g.interact()
-			if not g.below: break
+			if g.mode=="bedside": break
+		check(g.below and g.mode=="bedside" and g.bedside.id==i,"A unique sleep sequence after the aspect")
+		check(g.bedside.sheet!=null and g.sound.hushed,"Load bedtime illustration and soften music")
+		var state = g.rng.state
+		var clock = g.run_time
+		for step in 4:
+			g.dream_step(2.0)
+			check(g.mode=="bedside" and g.rng.state==state and g.run_time==clock,"Dream suspends the expedition")
+		g.dream_step(0.7)
+		check(g.bedside.sheet==null and not g.sound.hushed,"Release illustration and restore music")
 		check(not g.below and g.mode=="returning" and g.land_seed==before_land and g.pos==d.pos,"Return through original location")
 		g.dream_step(1.05)
 		check(g.mode=="revealing" and g.land_seed!=before_land,"Shimmer to a new land")

@@ -28,13 +28,12 @@ func tick(g,dt):
 				g.fx.ring(m.pos,m.r-24,color)
 			"web":
 				color = Color("c9b0ec")
+				g.fx.stroke("web",m.pos,Vector2.UP,m.r,color,0.48)
 				if struck and g.invulnerable<=0:
 					g.drift = -v.normalized()*291
 			"root":
 				color = Color("a1d46f")
-				for j in range(-2,3):
-					var start = m.pos+Vector2(j*6,0)
-					g.fx.line_fx(start,start+Vector2(j*3,-23+abs(j)*4),color)
+				g.fx.stroke("thorns",m.pos,Vector2.UP,m.r,color,0.46)
 			"arc":
 				color = Color("9bdaff")
 				g.fx.bolt(m.pos,m.pos+Vector2.UP*44)
@@ -42,12 +41,13 @@ func tick(g,dt):
 				color = Color("ff8b39")
 				g.fx.stroke("flame",m.pos,Vector2.UP,21,color,0.36)
 			"lance":
-				g.fx.line_fx(m.pos,m.pos+Vector2.UP*29,g.GOLD)
+				g.fx.stroke("pike",m.pos,Vector2.UP,m.r,g.GOLD,0.33)
 			"shard":
 				color = Color("a986ff")
 				for j in 6:
 					var ray = Vector2.from_angle(TAU*j/6)
-					g.fight.shoot(g,m.pos,ray*113,m.damage*0.76,"frost","orb",true)
+					var shot = g.fight.shoot(g,m.pos,ray*113,m.damage*0.76,"frost","orb",true)
+					shot.spirit = "glass serpent"
 		g.fx.ring(m.pos,m.r,color)
 		g.fx.burst(m.pos,color,6,65)
 		if struck:
@@ -107,7 +107,7 @@ func cast(g,e,damage):
 				# A quick narrow volley between four slower furnace coals.
 				for i in range(-3,4):
 					var speed = 112 if i%2 else 187
-					f.shoot(g,from,dir.rotated(i*0.26)*speed,damage*0.86,"fire","orb",true)
+					f.shoot(g,from,dir.rotated(i*0.26)*speed,damage*0.86,"fire","orb",true).spirit = e.kind
 				return true
 		"prism owl":
 			if e.attack=="fan":
@@ -118,7 +118,7 @@ func cast(g,e,damage):
 					g.fx.line_fx(from,pt,Color("b4c8ff"))
 					for j in range(-1,2):
 						var v = pt.direction_to(e.target).rotated(j*0.27)
-						f.shoot(g,pt,v*143,damage*0.87,"frost","orb",true)
+						f.shoot(g,pt,v*143,damage*0.87,"frost","orb",true).spirit = e.kind
 				return true
 		"glass serpent":
 			if e.attack=="vanish":
@@ -138,7 +138,24 @@ func draw_fx(g):
 		else:
 			g.draw_circle(p,r,Color(g.RED,0.08+0.12*k))
 			g.draw_arc(p,r*k,0,TAU,21,g.GOLD)
+		g.draw_arc(p,r,0,TAU,36,Color("3213269a"),3.5)
 		g.draw_arc(p,r,0,TAU,36,g.RED,1.4)
+		# Distinguish delayed attacks by their floor symbols before impact.
+		match m.kind:
+			"root":
+				for j in [-1,1]:
+					var axis = Vector2.UP.rotated(0.65*j)
+					g.fx.Art.shard(g,p+axis*3,axis,4,7,2.4,Color("b9d669"))
+			"arc":
+				g.draw_polyline(PackedVector2Array([p+Vector2(3,-9),p+Vector2(-4,0),p+Vector2(3,0),p+Vector2(-3,9)]),Color("9cd9ff"),2)
+			"lance":
+				g.fx.Art.shard(g,p,Vector2.UP,6,9,3,g.GOLD)
+			"ember":
+				g.fx.Art.flame(g,p,Vector2.UP,11,Color("ff8443"),0.91,g.t*15)
+			"bell":
+				for j in 8:
+					var a = j*TAU/8+0.31*k
+					g.draw_arc(p,r-20+k*16,a,a+0.36,7,Color(g.WHITE,0.66),1.3)
 		if m.kind=="web":
 			for i in 4:
 				var v = Vector2.from_angle(i*PI/4)*r

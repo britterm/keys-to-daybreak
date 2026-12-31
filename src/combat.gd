@@ -244,16 +244,17 @@ func strike(g):
 	match g.action:
 		"sweep":
 			area(g,g.pos,74,2.05,8*power,"slash",0,"sweep")
-			g.fx.arc(g.pos,g.look,70,2.15,g.MINT)
+			g.fx.arc(g.pos,g.look,70,2.15,g.MINT,"sweep")
 			g.sound.play("swing")
 		"slam":
 			area(g,g.pos,85,0.86,(item.damage*2.0+8)*power,"blunt",275,"slam")
 			g.fx.slam(g)
-			g.fx.arc(g.pos,g.look,77,0.85,g.GOLD)
+			g.fx.arc(g.pos,g.look,77,0.85,g.GOLD,"slam")
 			impact(g,4)
 		"nova":
 			area(g,g.pos,90,PI,23*power,"frost",52,"nova")
 			g.fx.ring(g.pos,89,COLORS.frost)
+			g.fx.stroke("blossom",g.pos,Vector2.UP,89,COLORS.frost,0.44)
 			for i in 16:
 				g.fx.burst(g.pos+Vector2.from_angle(i*TAU/16)*68,COLORS.frost,3,44)
 			g.sound.play("spell")
@@ -269,6 +270,7 @@ func strike(g):
 				for i in 20:
 					g.pos = g.walk(g.pos,g.look*5,6,false)
 			g.fx.bolt(old,g.pos)
+			g.fx.stroke("chain",old+Vector2.UP*8,g.pos-old,0,COLORS.lightning,0.21)
 			g.invulnerable = maxf(g.invulnerable,0.32)
 			area(g,g.pos,59,PI,32*power,"lightning",100,"blink")
 			g.fx.ring(g.pos,58,COLORS.lightning)
@@ -276,6 +278,7 @@ func strike(g):
 		_:
 			var color = COLORS[item.element]
 			if item.kind in RANGED:
+				g.fx.fire_weapon(g.pos,g.look,item.kind,color)
 				var count = 3 if item.kind=="gun" else 1
 				for i in count:
 					var dir = g.look.rotated((i-(count-1)*0.5)*0.15)
@@ -289,14 +292,14 @@ func strike(g):
 				area(g,g.pos,spec[2],spec[3],item.damage*power,item.element,spec[4],"attack")
 				match item.kind:
 					"spear":
-						g.fx.line_fx(g.pos,g.pos+g.look*76,color)
+						g.fx.stroke("lance",g.pos+Vector2.UP*8,g.look,76,color,0.18)
 						g.drift = g.look*70
 					"hammer":
 						g.fx.impact(point,24,color)
 						area(g,point,26,PI,item.damage*power*0.32,"blunt",140,"shockwave")
 						impact(g,2.4)
 					_:
-						g.fx.arc(g.pos,g.look,spec[2],spec[3],color)
+						g.fx.arc(g.pos,g.look,spec[2],spec[3],color,g.action)
 						if item.kind=="blade": g.fx.elemental(point,item.element,color)
 				if item.kind!="hammer":
 					g.sound.play("axe" if item.kind=="axe" else "swing")
@@ -427,6 +430,8 @@ func hit(g,e,damage,element,push,move):
 	var prefix = label+" " if label!="" else ""
 	g.fx.tag(e.pos-Vector2(0,e.r*2),prefix+str(dealt)+("!" if crit else ""),color)
 	g.fx.burst(e.pos-Vector2(0,e.r),color,5,50)
+	if move!="chain":
+		g.fx.contact(e.pos-Vector2(0,e.r),g.pos.direction_to(e.pos),color,crit or label!="")
 	g.sound.play("hit")
 	if move in ["attack","slam","sweep","whirl"]:
 		g.stun = maxf(g.stun,0.022)
@@ -479,6 +484,7 @@ func harm(g,damage,dir):
 	g.kit.cancel_bandage(g)
 	var lost = maxi(1,roundi(damage*(1.0-g.stats.armor)))
 	g.hp -= lost
+	g.fx.contact(g.pos+Vector2.UP*8,dir,g.RED,true)
 	g.fx.tag(g.pos-Vector2(0,21),"−"+str(lost),g.RED)
 	g.invulnerable = 0.43
 	g.shake = 3.0
@@ -748,13 +754,15 @@ func unleash(g,e):
 				harm(g,damage,e.dir)
 			if e.attack=="quake":
 				g.fx.impact(from,e.reach,red)
+				g.fx.stroke("sigil",from,e.dir,e.reach,g.fx.Art.SPIRIT.get(e.kind,red),0.36)
 				g.shake = 3.4
-			else: g.fx.arc(from,e.dir,19,1.0,red)
+			else: g.fx.arc(from,e.dir,19,1.0,red,"bite")
 		"vanish":
 			g.fx.burst(from,Color("9468eb"),11,48)
 			if not g.world.blocked(e.target,e.r):
 				e.pos = e.target
 			g.fx.ring(e.pos,e.reach,red)
+			g.fx.stroke("claws",e.pos,e.dir,e.reach,g.fx.Art.SPIRIT.get(e.kind,red),0.27)
 			if g.pos.distance_to(e.pos)<e.reach: harm(g,damage,e.dir)
 		"rush","pounce":
 			var offset = e.target-from
@@ -762,11 +770,12 @@ func unleash(g,e):
 				e.pos = g.walk(e.pos,offset/22,e.r,false)
 				if g.pos.distance_to(e.pos)<(23 if e.boss else 13):
 					harm(g,damage,e.dir)
-			g.fx.line_fx(from,e.pos,red)
+			g.fx.stroke("chain",from+Vector2.UP*5,e.pos-from,0,g.fx.Art.SPIRIT.get(e.kind,red),0.24)
 			if e.boss: g.fx.impact(e.pos,22,red)
 			else: g.fx.burst(e.pos,Color("e4d3b5"),7,38)
 		"bind":
 			g.fx.ring(e.target,e.reach,red)
+			g.fx.stroke("collapse",e.target,e.dir,e.reach,g.fx.Art.SPIRIT.get(e.kind,red),0.25)
 			if role=="wisp": g.fx.bolt(from,e.target)
 			if g.pos.distance_to(e.target)<e.reach and g.invulnerable<=0:
 				harm(g,damage,e.dir)
@@ -778,7 +787,8 @@ func unleash(g,e):
 			if role=="slime": speed = 96
 			for i in n:
 				var angle = (i-(n-1)*0.5)*(TAU/n if e.attack=="ring" else 0.24)
-				shoot(g,from,e.dir.rotated(angle)*speed,damage*0.86,"fire","orb",true)
+				var missile = shoot(g,from,e.dir.rotated(angle)*speed,damage*0.86,"fire","orb",true)
+				if e.boss: missile.spirit = e.kind
 
 # Startle at the player, passing beasts and nearby missiles. Keep running for
 # a short time after losing sight, and turn sideways when trapped on a bank.

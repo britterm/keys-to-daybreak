@@ -1,6 +1,6 @@
 # Aspects of Fear
 
-[**Play in a desktop browser**](https://britterm.github.io/keys-to-daybreak/?v=1.5.0) · [Playtest selector](https://britterm.github.io/keys-to-daybreak/?debug=true&v=1.5.0) · [Download for macOS, Windows or Linux](https://github.com/britterm/keys-to-daybreak/releases/latest)
+[**Play in a desktop browser**](https://britterm.github.io/keys-to-daybreak/?v=1.6.0) · [Playtest selector](https://britterm.github.io/keys-to-daybreak/?debug=true&v=1.6.0) · [Download for macOS, Windows or Linux](https://github.com/britterm/keys-to-daybreak/releases/latest)
 
 You wake in a forest where all the houses stand empty. Under the hills, five aspects of fear have taken shape. Conquer Isolation, Failure, Loss, Judgment and the Unknown. Then call Fear into the daylight and find out what happens when you wake.
 
@@ -23,11 +23,21 @@ Watch the doorways. Living thorns curl around unfinished entrances. After you cl
 
 [See the glow of a cleared entrance](docs/cleansed.png)
 
+## Between dreams
+
+When you leave an aspect through the golden gate, the game saves your expedition. Back in bed, the traveler stirs, sighs and settles into sleep. Each of the five sequences has four illustrations and a thought from the character journal. Only victory over Fear brings morning.
+
+**Space**, **Enter** or **Esc** skips the illustrated sequence. You will still see the original entrance before the landscape ripples into the next dream.
+
+![A small light finds the sleeping traveler](docs/bedside.png)
+
 ## Playtest mode
 
-[Open the level selector](https://britterm.github.io/keys-to-daybreak/?debug=true&v=1.5.0) to try a fight without loading or changing your campaign. From source use `godot -- --playtest`. Desktop builds accept the same trailing `-- --playtest` arguments.
+[Open the level selector](https://britterm.github.io/keys-to-daybreak/?debug=true&v=1.6.0) to try a fight without loading or changing your campaign. From source use `godot -- --playtest`. Desktop builds accept the same trailing `-- --playtest` arguments.
 
 Choose a landscape, then a destination. Pick a guardian to go straight to a miniboss fight or select a whole lair to fight your way there. Use the arrows to switch weapon family, variant, upgrade tier and prior aspects. Prior aspects change your training, armor and enemy scaling. The final Fear encounter always counts five aspects.
+
+Choose a landscape and press **R** or click **Preview dream** to watch its bedside scene and the transition to the next region. **F2** also works in the middle of a scene.
 
 Press **Enter** to start. Use **F2** during play or the selector button in pause to return. Keep the seed for a rematch or press **N** to roll another layout. The default is the Prism Owl in Petalreach with a +3 Lockbreaker.
 
@@ -93,6 +103,10 @@ Break foliage for fiber, fell trees for timber and break rocks for stone. Hostil
 
 ## Combat and equipment
 
+![Three armor styles with nine weapon families](docs/heroes.png)
+
+Look for a pulled bowstring, an ember at a muzzle or a gathering glow just before a weapon fires. Hostile projectiles keep a red rim. Choose reduced detail in Settings to ease the load from glows, trails and fragments.
+
 Use a control attack to mark the swarm, then hit the marked targets with a heavy attack.
 
 | Weapon | Crowd control | Heavy attack |
@@ -109,7 +123,9 @@ Use a control attack to mark the swarm, then hit the marked targets with a heavy
 
 Each biome has five distinct regular enemies, including a local swarm creature. The same species defend its lairs, main dungeon and bosses.
 
-![Five regional rosters in order from Sunveil Wood to Petalreach](docs/creatures.png)
+![The 25 regional enemies in order from Sunveil Wood to Petalreach](docs/creatures.png)
+
+[See all ten guardians, the five aspects and Fear](docs/bosses.png)
 
 Heavy strikes briefly stun ordinary enemies for 0.42 seconds and bosses for 0.18 seconds. Boss windups resume after a stun. Very large heavy hits have diminishing returns against bosses. Minibosses and aspects give more warning and more time between attacks.
 
@@ -159,6 +175,7 @@ godot --headless --import
 godot --headless --script res://camp/test_camp.gd
 godot --headless --script res://world/check_layouts.gd
 godot --headless --script res://tests/run.gd
+godot --headless --script res://tests/bedside.gd
 godot --headless --script res://tests/controls.gd
 godot --headless --script res://tests/moves.gd
 godot --headless --script res://tests/edges.gd

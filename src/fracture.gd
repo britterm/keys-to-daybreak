@@ -3,6 +3,9 @@ extends RefCounted
 ## and a separate height, so their shadows separate and meet on the bounce.
 const PITCH = Vector2(1.0,0.72)
 const SHADE = Color("170f25")
+const Art = preload("res://src/combat_art.gd")
+const STRATA = [Color("ae7552"),Color("867584"),Color("477580"),Color("b85a3d"),Color("776397")]
+const SOIL = [Color("a8845b"),Color("ba7852"),Color("89657a"),Color("7386a6"),Color("aa7061")]
 var rng = RandomNumberGenerator.new()
 var marks = []
 var debris = []
@@ -80,34 +83,43 @@ func update(dt):
 	while dust and dust[0].t>=0.7: dust.pop_front()
 
 func ground(g,view):
+	var low = g.options.low
+	var tint = STRATA[g.region] if g.below else SOIL[g.region]
 	for m in marks:
 		if not view.grow(90).has_point(m.pos): continue
 		var fade = clampf(7.0-m.t,0,1)
 		var glow = pow(maxf(0.0,1-m.t/0.61),2)
-		var tint = Color("a8845b") if not g.below else [Color("9f654a"),Color("716476"),Color("427078"),Color("a75844"),Color("675683")][g.region]
+		var bounce = maxf(0.0,sin(minf(m.t/0.34,1)*PI))
 		for i in 5:
 			g.draw_circle(m.pos,23-i*3,Color(SHADE,fade*0.095))
+		Art.glow(g,m.pos,39,m.col,glow*0.85)
+		var rim = Color(tint.lightened(0.48),0.56*fade)
 		for edge in m.path:
 			if m.t<edge[3]: continue
 			var width = edge[2]
+			if low and width<1.6: continue
 			var p = edge[0]
 			var q = edge[1]
-			g.draw_line(p+Vector2.DOWN,q+Vector2.DOWN,Color(tint.lightened(0.48),0.59*fade),width+0.75)
+			g.draw_line(p+Vector2.DOWN,q+Vector2.DOWN,rim,width+0.75)
 		for edge in m.path:
 			if m.t<edge[3]: continue
 			var width = edge[2]
 			g.draw_line(edge[0],edge[1],Color(SHADE,0.95*fade),width+0.25)
 			if glow>0 and width>1.1:
-				g.draw_line(edge[0],edge[1],Color(m.col,glow),width*0.6)
+				# The flash travels down each fault, leaving a charred seam.
+				var phase = clampf(1-(m.t-edge[3])/0.34,0,1)
+				if phase>0:
+					g.draw_line(edge[0],edge[1],Color(m.col,phase*phase),width*0.52)
 		for tile in m.plates:
-			var lift = Vector2.UP*(1+tile[4]*4)*minf(1,fade)
+			var lift = Vector2.UP*(1+tile[4]*(2.5+bounce*6))*minf(1,fade)
 			var rock = tint.darkened(tile[4]*0.3).lerp(m.col,glow*0.72)
 			# Raise the whole slab. Lifting only the far corners can fold a small
 			# wedge over itself when the crack points toward the camera.
 			var top = PackedVector2Array([tile[0]+lift,tile[1]+lift,tile[2]+lift,tile[3]+lift])
-			for j in ceili(-lift.y):
-				var base = Vector2.UP*j
-				g.draw_line(tile[1]+base,tile[2]+base,Color(rock.darkened(0.55),fade),1.2)
+			# Draw a shaded face from the outer edge down to ground level.
+			if absf(tile[1].x-tile[2].x)>0.2 and lift.y< -0.2:
+				var wall = PackedVector2Array([tile[1],tile[2],top[2],top[1]])
+				g.draw_colored_polygon(wall,Color(rock.darkened(0.6),fade))
 			g.draw_colored_polygon(top,Color(rock,fade))
 			g.draw_polyline(top,Color(SHADE,fade),1.0)
 			g.draw_line(top[1],top[2],Color(rock.lightened(0.48),fade),1.0)
@@ -126,21 +138,22 @@ func ground(g,view):
 			g.draw_rect(Rect2(piece.p.round(),Vector2(piece.r*1.7,2)),Color(SHADE,0.46))
 
 func air(g):
+	var dirt = STRATA[g.region] if g.below else SOIL[g.region]
+	var c = dirt.lightened(0.41)
 	for puff in dust:
 		var k = puff.t/puff.life
 		if k<=0 or k>=1: continue
+		if g.options.low and puff.r<5:continue
 		var p = (puff.p+Vector2.UP*k*12).round()
-		var c = Color("d2ae88") if not g.below else Color("b9a5a2")
-		var r = puff.r*sqrt(k)
-		g.draw_circle(p,r,Color(c,0.41*(1-k)))
-		g.draw_circle(p+Vector2(-2,-2),r*0.67,Color(c.lightened(0.38),0.42*(1-k)))
+		Art.smoke(g,p,puff.r*(0.56+0.89*sqrt(k)),Color(c,0.64*(1-k)))
 	for piece in debris:
+		if g.options.low and piece.r<2.4:continue
 		if piece.z<=0 and g.world.blocked(piece.p,1): continue
 		var alpha = clampf((1.3-piece.t)*2,0,1)
 		var p = (piece.p+Vector2.UP*piece.z).round()
 		var a = Vector2.from_angle(piece.spin*minf(piece.t,0.6))*piece.r
 		var b = a.orthogonal()*0.84
 		var shape = PackedVector2Array([p-a,p+b,p+a*0.7,p-b])
-		g.draw_colored_polygon(shape,Color("997566",alpha))
+		g.draw_colored_polygon(shape,Color(dirt,alpha))
 		g.draw_polyline(shape,Color(SHADE,alpha),1)
-		g.draw_line(p-a,p+b,Color("ffdd97",alpha),1.2)
+		g.draw_line(p-a,p+b,Color(c.lightened(0.17),alpha),1.2)

@@ -122,6 +122,7 @@ func run():
 	var dungeon = game.region
 	game.aspects = [dungeon]
 	game.begin_return()
+	game.dream_step(game.bedside.END)
 	game.dream_step(0.84)
 	await snap("old")
 	game.dream_step(0.19)

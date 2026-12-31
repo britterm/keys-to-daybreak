@@ -6,6 +6,7 @@ const DEPTHS = [0,4,4,5,6,1,2,3,3,0]
 const RANKS = ["Common","Fine +1","Rare +3","Relic +3"]
 const LAUNCH = Rect2(732,564,407,66)
 const AGAIN = Rect2(504,563,195,67)
+const PREVIEW = Rect2(387,67,242,45)
 const OPEN = Rect2(24,177,233,47)
 var biome = 4
 var level = 1
@@ -91,11 +92,25 @@ func area(group,index):
 		1,2: return Rect2(138+(group-1)*514+243*(index%2),245+44*(index/2),234,37)
 		_: return Rect2(138+252*index,503,241,42)
 
+func preview(g):
+	# Use the normal portal path, including the original clearing and wave.
+	var selected_level = level
+	level = 8
+	launch(g)
+	level = selected_level
+	g.aspects.append(biome)
+	g.boss = {}
+	g.enemies.clear()
+	g.pos = g.world.arena
+	g.cam = g.camera_target()
+	g.begin_return()
+
 func input(g,event):
 	if not enabled: return false
 	var key = event.keycode if event is InputEventKey and event.pressed and not event.echo else KEY_NONE
 	var click = event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT
 	if key==KEY_F2 or (click and g.mode=="pause" and OPEN.has_point(g.mouse)):
+		g.bedside.stop(g)
 		g.veil.hide()
 		g.veil.material.set_shader_parameter("memory",null)
 		g.mode = "lab"
@@ -103,6 +118,9 @@ func input(g,event):
 		return true
 	if g.mode!="lab": return false
 	if event is InputEventMouseMotion: return false
+	if key==KEY_R or (click and PREVIEW.has_point(g.mouse)):
+		preview(g)
+		return true
 	if key in [KEY_ENTER,KEY_KP_ENTER] or (click and LAUNCH.has_point(g.mouse)):
 		launch(g)
 		return true
@@ -140,6 +158,7 @@ func draw(g):
 	g.draw_rect(Rect2(Vector2.ZERO,g.SCREEN),Color("08082288"))
 	u.box(g,Rect2(91,43,1098,632),Color("101929fa"),g.GOLD,true)
 	u.txt(g,"Playtest",137,104,36,g.GOLD,-1,true)
+	choice(g,PREVIEW,"R    /    Preview dream")
 	u.txt(g,"F2   Change level     /     Normal saves are disabled",700,99,18,g.MINT)
 	u.txt(g,"Landscape",139,136,17,u.MUTED)
 	u.txt(g,"Starting equipment and difficulty",139,489,17,u.MUTED)

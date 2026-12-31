@@ -138,7 +138,8 @@ func traverse():
 		prepare()
 		for i in 4:
 			g.interact()
-			if not g.below or g.depth!=depth: break
+			if g.mode=="bedside" or not g.below or g.depth!=depth: break
+	if g.mode=="bedside": g.dream_step(g.bedside.END)
 	return g.aspects.size()==1 and g.mode=="returning"
 
 func matches():

@@ -24,6 +24,7 @@ var world = preload("res://src/vision.gd").new()
 var lab = preload("res://src/playtest.gd").new()
 var options = preload("res://src/options.gd").new()
 var scenes = preload("res://src/interludes.gd").new()
+var bedside = preload("res://src/bedside.gd").new()
 var wards = []
 var death_time = 0.0
 var office_visited = false
@@ -240,6 +241,11 @@ func retreat():
 # Show the exact place we entered, including the state of the building.
 # The last autosave stays at the defeated guardian until the new land exists.
 func begin_return():
+	# The last pickup and the portal must survive a quit during the story.
+	save_game()
+	bedside.start(self)
+
+func show_shore():
 	if home: restore(home)
 	mode = "returning"
 	shift_time = 0.0
@@ -248,6 +254,9 @@ func begin_return():
 	fx.ring(pos,42,MINT)
 
 func dream_step(dt):
+	if mode=="bedside":
+		bedside.advance(self,dt)
+		return
 	shift_time += dt
 	t += dt
 	fx.update(dt)
@@ -339,7 +348,7 @@ func restore(data):
 	reset_scene()
 
 func save_game():
-	if testing or lab.enabled or mode in ["dead","dying","won","title","returning","office","note"]:
+	if testing or lab.enabled or mode in ["dead","dying","won","title","bedside","returning","office","note"]:
 		return
 	var file = FileAccess.open(save_path+".tmp",FileAccess.WRITE)
 	if file:
@@ -579,6 +588,10 @@ func ground_target():
 
 func _input(event):
 	if lab.enabled and lab.input(self,event): return
+	if mode=="bedside":
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_SPACE,KEY_ENTER,KEY_KP_ENTER,KEY_ESCAPE]:
+			bedside.skip(self)
+		return
 	if mode in ["returning","revealing","dying"]: return
 	if event is InputEventMouseMotion:
 		controls.move(self,event)
@@ -721,7 +734,7 @@ func _process(delta):
 		death_time += dt
 	elif mode=="office":
 		scenes.walk_office(self,dt)
-	elif mode in ["returning","revealing"]:
+	elif mode in ["bedside","returning","revealing"]:
 		dream_step(dt)
 	elif mode=="play":
 		if stun>0:
@@ -779,6 +792,9 @@ func tick(dt):
 		save_game()
 
 func _draw():
+	if mode=="bedside":
+		bedside.draw(self)
+		return
 	if mode=="lab":
 		lab.draw(self)
 		controls.draw(self)
@@ -801,6 +817,8 @@ func _draw():
 		ui.cover(self)
 	else:
 		fx.draw_world(self)
+		if mode=="returning" and shift_time<0.32:
+			draw_rect(Rect2(Vector2.ZERO,SCREEN),Color(bedside.INK,1.0-smoothstep(0,0.32,shift_time)))
 		if mode in ["returning","revealing"]: return
 		if mode=="character":
 			ui.character(self)

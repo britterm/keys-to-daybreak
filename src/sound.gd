@@ -15,6 +15,7 @@ const CUES = {
 	"aspect":[1.1,560,1120,0.03,3.6,0.25],"fall":[1.4,144,27,0.29,3,0.48],
 	"shift":[1.8,128,1074,0.51,1.7,0.21],"door":[0.7,111,53,0.47,3,0.4]}
 var muted = false
+var hushed = false
 var silent_run = false
 var players = []
 var channels = []
@@ -33,8 +34,34 @@ func setup(g):
 		else: players.append(player)
 	for key in CUES:
 		buffers[key] = cue(key)
+	buffers.exhale = breath()
 	muted = FileAccess.file_exists("user://quiet")
 	AudioServer.set_bus_mute(0,muted)
+
+func breath():
+	# A soft intake and a longer sigh. Two filtered noise bands let the air
+	# sound progressively less constricted as the sleeper settles.
+	var clip = AudioStreamWAV.new()
+	clip.format = AudioStreamWAV.FORMAT_16_BITS
+	clip.mix_rate = 22050
+	var samples = PackedByteArray()
+	var frames = int(clip.mix_rate*1.56)
+	samples.resize(frames*2)
+	var random = RandomNumberGenerator.new()
+	random.seed = 889
+	var low = 0.0
+	var high = 0.0
+	for i in frames:
+		var t = float(i)/clip.mix_rate
+		var out = clampf((t-0.32)/1.24,0,1)
+		var inhale = sin(PI*minf(1,t/0.28))*0.064
+		var exhale = smoothstep(0,0.12,out)*pow(1-out,1.5)*0.34
+		var air = random.randf_range(-1,1)
+		low = lerpf(low,air,0.073-0.036*out)
+		high = lerpf(high,air,0.36-0.21*out)
+		samples.encode_s16(i*2,int((high-low)*(inhale+exhale)*32767))
+	clip.data = samples
+	return clip
 
 func cue(key):
 	var values = CUES[key]
@@ -85,7 +112,8 @@ func update(dt):
 	for i in 2:
 		var player = channels[i]
 		if not player.playing: continue
-		player.volume_db = move_toward(player.volume_db,VOLUME[current] if selected==i else -55.0,dt*39)
+		var volume = VOLUME[current] - (11.0 if hushed else 0.0)
+		player.volume_db = move_toward(player.volume_db,volume if selected==i else -55.0,dt*39)
 		if selected!=i and player.volume_db<=-55: player.stop()
 
 func toggle():

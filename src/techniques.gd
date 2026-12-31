@@ -71,17 +71,18 @@ func use(g,id):
 	var p = g.pos
 	var tip = p+dir*38
 	var tint = f.COLORS[weapon.element]
+	g.fx.fire_weapon(p,dir,id,tint)
 	match id:
 		"hook":
 			f.area(g,p,95,1.43,damage*0.61,"slash",0,id)
-			g.fx.arc(p,dir,91,1.4,g.MINT)
+			g.fx.arc(p,dir,91,1.4,g.MINT,"hook")
 			for i in [-1,0,1]:
 				var v = dir.rotated(i*0.78)
 				g.fx.line_fx(p+v*90,tip+v.orthogonal()*8,g.MINT)
 			g.sound.play("axe")
 		"cleave":
 			f.area(g,p,79,1.31,damage*2.48,"slash",223,id)
-			g.fx.arc(p,dir,82,1.31,Color("ff9252"))
+			g.fx.arc(p,dir,82,1.31,Color("ff9252"),"cleave")
 			g.fx.arc(p,dir,64,1.25,g.GOLD)
 			g.fx.burst(tip,g.GOLD,16,102)
 			g.drift = dir*112
@@ -89,6 +90,7 @@ func use(g,id):
 		"tremor":
 			f.area(g,p,75,PI,damage*0.43,"blunt",42,id)
 			g.fx.ring(p,75,g.MINT)
+			g.fx.stroke("spall",p,dir,75,g.MINT,0.31)
 			g.fx.impact(p,47,tint)
 			for i in 8:
 				g.fx.burst(p+Vector2.from_angle(i*PI*0.25)*61,tint,3,66)
@@ -103,7 +105,7 @@ func use(g,id):
 			f.impact(g,5)
 		"trip":
 			f.area(g,p,91,1.92,damage*0.6,"blunt",55,id)
-			g.fx.arc(p+Vector2.DOWN*6,dir,92,1.9,g.MINT)
+			g.fx.arc(p+Vector2.DOWN*6,dir,92,1.9,g.MINT,"trip")
 			g.fx.burst(tip,tint,10,77)
 			g.sound.play("swing")
 		"skewer":
@@ -147,6 +149,7 @@ func use(g,id):
 			well = {"pos":at,"life":1.94,"damage":damage*0.44,"pulse":0.0,"caught":[]}
 			g.fx.line_fx(p,at,VOID)
 			g.fx.ring(at,79,VOID)
+			g.fx.stroke("collapse",at,dir,79,VOID,0.44)
 			g.sound.play("spell")
 		"cataclysm":
 			launch(g,id,dir,342,damage*2.55,weapon.element,238)
@@ -155,9 +158,7 @@ func use(g,id):
 		"seal":
 			f.area(g,p,79,PI,damage*0.49,weapon.element,28,id)
 			g.fx.ring(p,79,tint)
-			for i in 6:
-				var v = Vector2.from_angle(i*PI/3)
-				g.fx.line_fx(p+v*76,p+v.rotated(2*PI/3)*76,tint)
+			g.fx.stroke("hex",p,dir,76,tint,0.49)
 			g.sound.play("spell")
 		"spellwave":
 			launch(g,id,dir,318,damage*2.28,weapon.element,166)
@@ -210,6 +211,7 @@ func explode(g,s):
 			g.fx.ring(s.pos,r,tint)
 			g.fx.elemental(s.pos,s.element,tint)
 			g.fx.ring(s.pos,r*0.7,g.WHITE)
+			g.fx.stroke("blossom" if s.element=="frost" else "sigil",s.pos,Vector2.UP,r,tint,0.38)
 			g.shake = 2.2
 		"cannon":
 			g.fx.impact(s.pos,r,tint)
@@ -248,7 +250,7 @@ func tick(g,dt):
 			e.v += (well.pos-e.pos)*0.45
 
 func draw_fx(g):
-	if well.is_empty() and meshes.is_empty() and g.shots.is_empty(): return
+	if well.is_empty() and meshes.is_empty(): return
 	var low = g.options.low
 	if not well.is_empty():
 		var p = well.pos
@@ -266,35 +268,22 @@ func draw_fx(g):
 			g.draw_polyline(path,Color(VOID.lightened(0.25),alpha*0.8),1.4)
 			var glint = floori(fposmod(i*0.64-g.t*1.36,1.0)*steps)
 			g.draw_rect(Rect2(path[glint].round()-Vector2.ONE,Vector2.ONE*2),Color(g.WHITE,alpha))
-		g.draw_circle(p,8*alpha,Color("231644"))
+		g.fx.Art.glow(g,p,39,VOID,alpha*0.91)
+		g.draw_circle(p,9*alpha,Color("140c28"))
+		if not low:
+			for j in 8:
+				var move = fposmod(g.t*1.85+j*0.41,1.0)
+				var dir = Vector2.from_angle(g.t*5+j*2.4)
+				var tip = p+dir*(11+57*(1-move))*alpha
+				g.fx.Art.star(g,tip,4,Color(VOID.lightened(0.4),sin(move*PI)*alpha))
 		g.draw_arc(p,9*alpha,0,TAU,20,Color(g.WHITE,alpha),1.5)
 	for mesh in meshes:
 		var r = 62*(0.7+0.3*sin(mesh.time*PI/0.64))
 		var col = Color(g.MINT,minf(0.67,mesh.time*2))
+		g.draw_arc(mesh.pos,r,0,TAU,32,col,1.8)
 		for i in range(-3,4,2 if low else 1):
 			var x = i*0.29*r
 			var y = sqrt(r*r-x*x)
 			for turn in [0.42,1.99]:
 				var v = Vector2.from_angle(turn)
 				g.draw_line(mesh.pos+v*x+v.orthogonal()*y,mesh.pos+v*x-v.orthogonal()*y,col)
-	for s in g.shots:
-		var id = s.get("move","")
-		if id=="": continue
-		var p = s.pos+Vector2.UP*6
-		var v = s.v.normalized()
-		var col = g.fight.COLORS[s.element]
-		if id=="spellwave":
-			g.draw_arc(p-v*13,30,v.angle()-1.31,v.angle()+1.31,22,col,4)
-			g.draw_arc(p-v*13,33,v.angle()-1.1,v.angle()+1.1,22,g.WHITE,1)
-		elif id in ["skewer","longshot"]:
-			g.draw_line(p-v*32,p,Color(g.GOLD,0.58),5)
-			g.draw_line(p-v*36,p+v*8,g.WHITE,1)
-			for i in [-1,1]: g.draw_line(p-v*7+v.orthogonal()*i*4,p+v*8,col,2)
-		elif id=="wildfire":
-			g.draw_line(p-v*21,p,Color(col,0.73),3)
-			g.draw_circle(p,3,g.GOLD)
-		else:
-			if id=="net": col = g.MINT
-			var radius = 7 if id in ["net","fuse_bolt"] else 11
-			g.draw_arc(p,radius,g.t*15,g.t*15+5.1,16,col,2)
-			g.draw_line(p-v*19,p,Color(col,0.48),5)
