@@ -174,7 +174,7 @@ func backdrop(g,title):
 func help(g):
 	backdrop(g,"Field guide")
 	var info = [
-		["WASD","Move independently of your aim"],["Mouse","Flick to turn. Nudge to adjust."],
+		["WASD","Move independently of your aim"],["Mouse","Pull across the center to turn."],
 		["Left click","Attack   /   Hold to repeat"],["Right click","Heavy attack   /   E"],
 		[g.options.label(),"Crowd control   /   Q"],["Space","Dash through attacks"],
 		["1   2   3","Frost Nova, Whirl, Blink"],["Hold Tab","Use HUD or aim Blink with 3"],
@@ -422,7 +422,7 @@ func hud(g):
 	elif g.hint!="": banner(g,"F     "+g.hint,574,GOLD,18)
 	elif g.below and g.depth==g.FLOORS and g.region in g.aspects: banner(g,"Follow the compass to the golden gate.",574,WHITE,16)
 	elif g.run_time<18 and not g.below:
-		banner(g,"WASD   Run    /    Mouse   Turn    /    Hold click   Attack    /    Tab   Cursor    /    F   Interact    /    H   Guide",574,WHITE,16)
+		banner(g,"WASD   Run    /    Mouse   Aim    /    Hold click   Attack    /    Tab   Cursor    /    F   Interact    /    H   Guide",574,WHITE,16)
 	elif g.aspects.size()==5 and not g.below and not g.called: banner(g,"R    Summon Fear",574,GOLD,18)
 	for r in [REST,PACK]:
 		box(g,r,PANEL,GOLD if r.has_point(g.mouse) else EDGE)

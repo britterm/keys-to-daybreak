@@ -51,18 +51,30 @@ func run():
 	g.fx.offset = g.HALF-g.cam
 	var center = g.camera_target()
 	var controls = g.controls
+	# Straight motion has one answer even if a browser batches events.
+	for point in [Vector2.RIGHT,Vector2(-.3,.4),Vector2.ZERO]:
+		for travel in [Vector2(-.2,.35),Vector2(-2,.1),Vector2(0,2.3),Vector2(10,0)]:
+			var expected = controls.slide(point,travel)
+			var actual = point
+			for i in 128:
+				actual = controls.slide(actual,travel/128.0)
+			check(expected.distance_to(actual)<0.0001 and actual.length()<=1.00001,"Tether radius / event batching")
 	move(Vector2(310,0))
 	move(Vector2(-3,0))
-	check(g.aim==Vector2.RIGHT,"Tiny backward motion cannot flip aim")
-	move(Vector2(-35,0))
-	check(g.look==Vector2.LEFT and g.aim==Vector2.LEFT,"Committed reversal")
+	check(g.aim==Vector2.RIGHT and controls.stick.x<1,"Tiny backward motion cannot flip aim")
+	move(Vector2(-93,0))
+	check(g.aim==Vector2.RIGHT and controls.stick.is_zero_approx(),"Hold direction in center")
 	move(Vector2.DOWN)
 	move(Vector2.ZERO)
-	check(g.look==Vector2.LEFT,"Ignore tiny movements and synthetic zeroes")
+	check(g.look==Vector2.RIGHT,"Ignore jitter at center")
+	move(Vector2(-96,-1))
+	check(g.look.is_equal_approx(Vector2.LEFT),"Committed reversal")
 	move(Vector2.DOWN)
-	check(g.aim.y>0 and g.aim.x<-.98,"Count slow intentional motion")
-	move(Vector2(-38,-38))
+	check(g.aim.y>0 and g.aim.x<-.999,"Single pixel correction at rim")
+	move(-controls.stick*96)
+	move(Vector2(-52,-52))
 	var diagonal = Vector2(-1,-1).normalized()
+	var stored = controls.stick
 	check(g.aim.is_equal_approx(diagonal),"Free diagonal aim")
 	advance(20)
 	check(g.pos==start and g.camera_target()==center and g.look.is_equal_approx(diagonal),"No camera pull or drift at rest")
@@ -78,7 +90,7 @@ func run():
 			key(KEY_M)
 			check(g.mouse==MID and g.mode=="map","Center after switching to map")
 		key(KEY_ESCAPE)
-		check(g.mode=="play" and g.aim.is_equal_approx(diagonal),"Restore heading after menu")
+		check(g.mode=="play" and g.aim.is_equal_approx(diagonal) and controls.stick==stored,"Restore exact stick after menu")
 	# The pointer can activate HUD panels only in explicit pointer mode.
 	key(KEY_TAB)
 	check(g.mouse==MID and g.pointing,"Pointing starts centered")
@@ -89,18 +101,18 @@ func run():
 	key(KEY_V)
 	click()
 	check(g.action=="slash" and g.mode=="play","Combat click always attacks")
-	move(Vector2(0,24))
-	check(g.look==Vector2.DOWN,"Turn during windup")
+	move(-controls.stick*96+Vector2.DOWN*96)
+	check(g.look.is_equal_approx(Vector2.DOWN),"Turn during windup")
 	advance(40)
 	for kind in g.fight.RANGED:
 		g.shots.clear()
 		g.cooldown.clear()
 		g.kit.gear.weapon = g.kit.Catalog.weapon(kind,0)
-		move(Vector2.LEFT*42)
+		move(-controls.stick*96+Vector2.LEFT*96)
 		click()
-		move(Vector2.RIGHT*42)
+		move(-controls.stick*96+Vector2.RIGHT*96)
 		var cross = g.controls.crosshair_point(g)
-		check(cross==MID+Vector2(192,-12),"Reticle alignment "+kind)
+		check(cross.is_equal_approx(MID+Vector2(192,-12)),"Reticle alignment "+kind)
 		advance(18)
 		check(g.shots.any(func(s): return s.v.normalized().is_equal_approx(Vector2.RIGHT)),"Shot on aim line "+kind)
 		advance(44)
@@ -119,15 +131,15 @@ func run():
 	check(g.pos.distance_to(expected)<0.1 and g.look==Vector2.RIGHT,"Blink lands at selected location and restores heading")
 	g.pos = start
 	g.cooldown.clear()
-	move(Vector2.LEFT*42)
+	move(-controls.stick*96+Vector2.LEFT*96)
 	key(KEY_3)
 	advance(20)
 	check(g.pos.distance_to(start+Vector2.LEFT*100)<0.1,"Normal Blink still follows aim")
 	key(KEY_SPACE)
-	move(Vector2.UP*42)
-	check(g.look==Vector2.LEFT and g.aim==Vector2.UP,"Dash direction stays committed")
+	move(-controls.stick*96+Vector2.UP*96)
+	check(g.look.is_equal_approx(Vector2.LEFT) and g.aim.is_equal_approx(Vector2.UP),"Dash direction stays committed")
 	advance(20)
-	check(g.look==Vector2.UP,"Resume new heading after dash")
+	check(g.look.is_equal_approx(Vector2.UP),"Resume new heading after dash")
 	for weapon in g.fight.WEAPONS:
 		g.kit.gear.weapon = g.kit.Catalog.weapon(weapon,0)
 		for heavy in [false,true]:
@@ -159,10 +171,28 @@ func run():
 	check(g.action==g.fight.special_id(g,false),"Custom key used")
 	var last_angle = 0
 	for profile in 3:
-		controls.clear_stroke()
-		var nudge = controls.direction(Vector2(0,4),120,Vector2.RIGHT,profile,true)
+		controls.reset_aim(Vector2.RIGHT)
+		var nudge = controls.direction(Vector2(0,4),Vector2.RIGHT,profile,1)
 		check(nudge.angle()>last_angle and nudge.angle()<0.08,"Precision profile")
 		last_angle = nudge.angle()
+	last_angle = PI
+	for reach in 3:
+		controls.reset_aim(Vector2.RIGHT)
+		var nudge = controls.direction(Vector2(0,4),Vector2.RIGHT,1,reach)
+		check(nudge.angle()<last_angle,"Longer tether allows finer corrections")
+		last_angle = nudge.angle()
+	controls.reset_aim(Vector2.RIGHT)
+	g.aim = Vector2.RIGHT
+	g.fx.offset = g.HALF-g.pos
+	move(Vector2.LEFT*28)
+	check(controls.crosshair_point(g).is_equal_approx(MID+Vector2(136,-12)),"Pull reticle in")
+	var held = controls.stick
+	key(KEY_TAB)
+	move(Vector2(24,-31))
+	key(KEY_TAB,false)
+	check(g.mouse==MID and controls.stick==held,"Ground target cannot drag tether")
+	g.fx.offset.x += 274
+	check(controls.crosshair_point(g).x<=1255 and controls.stick==held,"Window edge only shortens drawing")
 	print("Control checks completed with ",failures," failures.")
 	g.free()
 	await process_frame

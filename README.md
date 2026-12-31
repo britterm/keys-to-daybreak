@@ -1,6 +1,6 @@
 # Aspects of Fear
 
-[**Play in a desktop browser**](https://britterm.github.io/keys-to-daybreak/?v=1.6.0) · [Playtest selector](https://britterm.github.io/keys-to-daybreak/?debug=true&v=1.6.0) · [Download for macOS, Windows or Linux](https://github.com/britterm/keys-to-daybreak/releases/latest)
+[**Play in a desktop browser**](https://britterm.github.io/keys-to-daybreak/?v=1.7.0) · [Playtest selector](https://britterm.github.io/keys-to-daybreak/?debug=true&v=1.7.0) · [Download for macOS, Windows or Linux](https://github.com/britterm/keys-to-daybreak/releases/latest)
 
 You wake in a forest where all the houses stand empty. Under the hills, five aspects of fear have taken shape. Conquer Isolation, Failure, Loss, Judgment and the Unknown. Then call Fear into the daylight and find out what happens when you wake.
 
@@ -33,7 +33,7 @@ When you leave an aspect through the golden gate, the game saves your expedition
 
 ## Playtest mode
 
-[Open the level selector](https://britterm.github.io/keys-to-daybreak/?debug=true&v=1.6.0) to try a fight without loading or changing your campaign. From source use `godot -- --playtest`. Desktop builds accept the same trailing `-- --playtest` arguments.
+[Open the level selector](https://britterm.github.io/keys-to-daybreak/?debug=true&v=1.7.0) to try a fight without loading or changing your campaign. From source use `godot -- --playtest`. Desktop builds accept the same trailing `-- --playtest` arguments.
 
 Choose a landscape, then a destination. Pick a guardian to go straight to a miniboss fight or select a whole lair to fight your way there. Use the arrows to switch weapon family, variant, upgrade tier and prior aspects. Prior aspects change your training, armor and enemy scaling. The final Fear encounter always counts five aspects.
 
@@ -45,7 +45,21 @@ Press **Enter** to start. Use **F2** during play or the selector button in pause
 
 ## Aiming
 
-Flick to turn, then move gently across your firing line to adjust your aim. Tiny backward movements keep your heading. The spear, bow, crossbow, gun and staff have a crosshair. Other melee weapons use a chevron. Open **Settings** on the title or pause screen to switch from Balanced to Steady or Quick. You can bind crowd control to a spare key or mouse button. Lightweight effects reduce particles and fog, and cap rendering at 40 FPS. This is the browser default.
+The mouse steers a point inside a circle around your character. Slide sideways to adjust your aim. Pull through the center to face the opposite way. When you stop, your aim stays put as you move with **WASD**. A chevron shows your heading. The spear, bow, crossbow, gun and staff also have a crosshair along the firing line.
+
+In **Settings**, adjust these controls from the title screen or pause with **P**.
+
+| Setting | How it feels |
+| --- | --- |
+| Aim sensitivity | Low needs more mouse travel. High turns faster. |
+| Aim radius | Short makes reversals easier. Long gives you more room for fine adjustments. |
+| Aim assist | On by default. Small corrections happen only when you attack. Turn it off to use your exact aim. |
+
+Assist can help a sword catch an extra enemy, a spear line up a group or a staff hit a cluster. Bows and crossbows can turn up to 5°, guns up to 2°, staffs up to 7° and melee weapons up to 6°. The reticle stays under your control. Ground targets and movement abilities always use your input.
+
+![Aiming settings](docs/settings.png)
+
+You can also bind crowd control to a spare key or mouse button. Lightweight effects reduce particles and fog, and cap rendering at 40 FPS. This is the browser default.
 
 ![A bow aimed diagonally with a crosshair above the path](docs/aim.png)
 
@@ -58,7 +72,7 @@ The browser captures mouse movement during play. Press **P** to pause and releas
 | Input | Action |
 | --- | --- |
 | WASD or arrow keys | Run |
-| Move mouse | Flick to turn, nudge to adjust, stop to hold aim |
+| Move mouse | Move the aiming point, pull through center to reverse |
 | Hold Tab | Bring up a centered pointer for HUD buttons or ground targeting |
 | Hold Tab and press 3 | Blink to the marked landing within range after learning Blink |
 | Hold left mouse or J | Attack |
@@ -177,6 +191,7 @@ godot --headless --script res://world/check_layouts.gd
 godot --headless --script res://tests/run.gd
 godot --headless --script res://tests/bedside.gd
 godot --headless --script res://tests/controls.gd
+godot --headless --script res://tests/assist.gd
 godot --headless --script res://tests/moves.gd
 godot --headless --script res://tests/edges.gd
 godot --headless --script res://tests/playtest.gd

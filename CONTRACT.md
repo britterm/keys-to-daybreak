@@ -15,9 +15,9 @@ The playtest selector in `src/playtest.gd` is opt-in via `?debug=true` or `-- --
 
 ## Mouse input
 
-`src/controls.gd` uses relative mouse travel for combat and an independent screen cursor for menus and explicit ground targeting. A change of mode resets the cursor and clears recent motion. `aim` holds the latest direction and `look` follows it except during committed dashes and Blinks. Draw projectile indicators using the same vertical offset as the shot renderer. The camera follows the traveler. Only ground-targeted abilities should convert the cursor back to world coordinates.
+`src/controls.gd` uses relative mouse travel for combat and an independent screen cursor for menus and explicit ground targeting. Menus and ground targeting center their cursor and preserve the aiming point. `aim` holds the latest direction and `look` follows it except during committed dashes and Blinks. Draw projectile indicators using the same vertical offset as the shot renderer. The camera follows the traveler. Only ground-targeted abilities should convert the cursor back to world coordinates.
 
-Settings in `src/options.gd` persist independently of a run. Fast, coherent strokes turn the traveler. Slower travel adjusts the angle relative to the current firing line. A ground cast stores its location at the time of the input.
+Settings in `src/options.gd` persist independently of a run. The tether accumulates relative mouse displacement with a fixed gain. Store its offset in units of the selected radius. At the boundary slide the offset along the rim. Inside the center dead zone hold the previous direction. A new scene seeds the tether from the current heading. The optional correction in `src/aim_assist.gd` temporarily adjusts `look` at attack contact and restores it without changing the tether. A ground cast stores its location at the time of the input.
 
 ## Rendering
 

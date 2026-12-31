@@ -298,7 +298,7 @@ func reset_scene():
 	action = ""
 	act_time = 0
 	drift = Vector2.ZERO
-	controls.clear_stroke()
+	controls.reset_aim(aim)
 	look = aim
 	memory = 0
 	chapter = 3.6

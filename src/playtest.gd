@@ -82,6 +82,7 @@ func launch(g):
 			g.pos = arena.move_toward(g.world.route[-2],121)
 			g.cam = g.camera_target()
 			g.aim = g.pos.direction_to(arena)
+			g.controls.reset_aim(g.aim)
 			g.look = g.aim
 			g.refresh()
 	g.say("Playtest    /    F2   Select level",g.MINT,2.5)

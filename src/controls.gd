@@ -1,48 +1,42 @@
 extends RefCounted
-## Combat samples mouse travel, independently of cursor position, zoom or weapon.
-## UI coordinates are in the same 1280 x 720 space as the HUD.
-const STROKE_GAP_MS = 78
-var pending = Vector2.ZERO
-var stroke = Vector2.ZERO
-var start_event = -100
-var last_event = -100
+## The aiming point travels with the player. Store it in units of the
+## selected tether radius so changing settings never rotates the player.
+const REACH = [144.0,192.0,252.0]
+const GAIN = [1.25,2.0,3.0]
+const CENTER = 0.08
+var stick = Vector2.RIGHT
 var had_capture = false
 
-func clear_stroke():
-	pending = Vector2.ZERO
-	stroke = Vector2.ZERO
-	start_event = -100
-	last_event = -100
+func reset_aim(aim:Vector2):
+	stick = aim.normalized() if not aim.is_zero_approx() else Vector2.RIGHT
 
-func direction(delta:Vector2,now:int,aim:Vector2,response:int,precise:bool) -> Vector2:
-	if delta.is_zero_approx(): return Vector2.ZERO
-	# Slow travel nudges the current bearing tangentially, like dragging
-	# a point around a circle. Never turn to the angle of a tiny tail event.
-	if now-last_event>STROKE_GAP_MS or now-start_event>85 or (not stroke.is_zero_approx() and stroke.normalized().dot(delta.normalized())<0.55) or pending.dot(delta)<0:
-		clear_stroke()
-		start_event = now
-	last_event = now
-	pending += delta
-	if pending.length_squared()<2.25: return Vector2.ZERO
-	var sample = pending
-	pending = Vector2.ZERO
-	var threshold = [50.0,32.0,18.0][response] if precise else [24.0,15.0,10.0][response]
-	var radius = [138.0,88.0,57.0][response]*(1 if precise else 0.66)
-	stroke += sample
-	var speed = stroke.length()/maxf(16,now-start_event+8)
-	var nudge = aim.rotated(atan2(aim.cross(sample),radius)).normalized()
-	var weight = smoothstep(0.65,1.0,minf(stroke.length()/threshold,speed*65.0/threshold))
-	if weight>0:
-		# Coherent fast swipes are absolute turns, with the last section of
-		# the stroke weighted more heavily than the beginning.
-		stroke = stroke.limit_length(threshold*1.35)
-		if weight>=0.999: return stroke.normalized()
-		return nudge.rotated(nudge.angle_to(stroke)*weight)
-	return nudge
+func slide(point:Vector2, travel:Vector2) -> Vector2:
+	var next = point+travel
+	if next.length_squared()<=1.0: return next
+	# A straight stroke first meets the rim, then slides along its tangent.
+	# Integrate the remaining arc exactly so a single large mouse event
+	# gives the same heading as many small events along the same line.
+	var length = travel.length()
+	if length<0.000001: return point
+	var axis = travel/length
+	var normal = axis.orthogonal()
+	var side = clampf(point.dot(normal),-1,1)
+	var edge = sqrt(1.0-side*side)
+	var beyond = maxf(0.0,length+point.dot(axis)-edge)
+	# On the rim d(angle)/d(distance) = -sin(angle). Its half-angle
+	# tangent decays exponentially with distance, independent of time.
+	var half = side/(1.0+edge)*exp(-beyond)
+	return (axis*(1.0-half*half)+normal*(2.0*half))/(1.0+half*half)
+
+func direction(delta:Vector2,aim:Vector2,response:int,radius:int) -> Vector2:
+	if delta.is_zero_approx(): return aim
+	stick = slide(stick,delta*(GAIN[response]/REACH[radius]))
+	# Cross the center without turning on tiny accidental side movements.
+	if stick.length_squared()<=CENTER*CENTER: return aim
+	return stick.normalized()
 
 func center(g):
 	g.mouse = g.SCREEN*0.5
-	clear_stroke()
 	if g.testing: return
 	# Browsers cannot warp a system cursor. While locked, drive a cursor
 	# drawn by the game so every menu can start at the actual center.
@@ -89,16 +83,18 @@ func move(g,event:InputEventMouseMotion):
 		return
 	var delta = event.screen_relative
 	if delta.is_zero_approx(): delta = event.relative
-	var precise = g.kit.gear.weapon.kind in g.fight.RANGED or g.kit.gear.weapon.kind=="spear"
-	var heading = direction(delta,Time.get_ticks_msec(),g.aim,g.options.response,precise)
-	if heading!=Vector2.ZERO:
-		g.aim = heading
-		if g.action not in ["dash","blink"]: g.look = heading
+	g.aim = direction(delta,g.aim,g.options.response,g.options.radius)
+	if g.action not in ["dash","blink"]: g.look = g.aim
+
+func origin(g):
+	# The projectile sprite is six world pixels above the ground.
+	return (g.pos+g.fx.offset+Vector2.UP*6)*2
 
 func crosshair_point(g):
-	# Match the height offset used to draw friendly projectiles.
-	var start = (g.pos+g.fx.offset+Vector2.UP*6)*2
-	var reach = 144.0 if g.kit.gear.weapon.kind=="spear" else 192.0
+	var start = origin(g)
+	var limit_radius = REACH[g.options.radius]
+	# Leave the hero unobscured as the virtual stick crosses the center.
+	var reach = maxf(68,stick.length()*limit_radius)
 	# Near the world boundary, shorten the ray instead of turning it.
 	for axis in 2:
 		var component = g.aim[axis]
@@ -111,10 +107,10 @@ func crosshair(g):
 	var center = crosshair_point(g)
 	var weapon = g.kit.gear.weapon
 	var tint = g.fight.COLORS[weapon.element] if weapon.kind=="staff" else g.MINT
-	var origin = (g.pos+g.fx.offset+Vector2.UP*6)*2
-	if center.distance_to(origin)>135:
-		for step in [0.42,0.64]:
-			var dot = origin.lerp(center,step)
+	var start = origin(g)
+	if center.distance_to(start)>132:
+		for step in [0.55,0.73]:
+			var dot = start.lerp(center,step)
 			g.draw_circle(dot,3.7,Color(g.INK,0.85))
 			g.draw_circle(dot,1.9,g.WHITE)
 	# Keep the exact center stationary during recoil. Ticks open on release.
@@ -134,17 +130,21 @@ func crosshair(g):
 
 func draw(g):
 	if g.mode=="play" and not g.pointing:
-		if g.kit.gear.weapon.kind in g.fight.RANGED or g.kit.gear.weapon.kind=="spear":
-			crosshair(g)
-			return
+		var ranged = g.kit.gear.weapon.kind in g.fight.RANGED or g.kit.gear.weapon.kind=="spear"
+		var start = origin(g)
+		var reach = start.distance_to(crosshair_point(g))
+		if ranged: crosshair(g)
+		if ranged and reach<105: return
 		var d = g.aim
 		var side = d.orthogonal()
-		var p = (g.pos+g.fx.offset+Vector2.UP*9)*2+d*74
-		# A hollow chevron keeps the strike lane and nearby enemies visible.
-		var arrow = PackedVector2Array([p-d*7+side*8,p+d*4,p-d*7-side*8])
-		g.draw_polyline(arrow,g.INK,9.0,true)
-		g.draw_polyline(arrow,g.WHITE,4.5,true)
-		g.draw_circle(p+d*4,2.5,g.MINT)
+		var r = lerpf(48.0,64.0 if ranged else 80.0,stick.length())
+		var p = start+d*minf(r,reach)
+		# A hollow chevron inside the tether keeps the firing lane visible.
+		var w = 6 if ranged else 9
+		var arrow = PackedVector2Array([p-d*6+side*w,p+d*3,p-d*6-side*w])
+		g.draw_polyline(arrow,g.INK,7.0,true)
+		g.draw_polyline(arrow,g.WHITE,3.5,true)
+		g.draw_circle(p+d*3,2.5,g.MINT)
 		return
 	if g.mode=="play" and g.kit.gear.weapon.kind=="staff":
 		var center = (g.fight.moves.gravity_end(g,g.ground_target())+g.fx.offset)*2

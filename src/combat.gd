@@ -5,6 +5,7 @@ const SPIRITS = ["briar stag","thorn widow","gilt knight","bell warden","moss qu
 	"lantern eel","cinder ram","forge heart","prism owl","glass serpent"]
 
 # Health, speed, damage, vulnerability, resistance. One set of rules for all hits.
+const Assist = preload("res://src/aim_assist.gd")
 const Bestiary = preload("res://src/bestiary.gd")
 var FOES = {
 	"hare":[10,83,0,"",""], "mite":[32,74,9,"slash","lightning"],
@@ -234,6 +235,14 @@ func contact(id):
 	return 0.37
 
 func strike(g):
+	# Keep directional feedback, damage, and projectile velocity aligned at
+	# contact, then restore the player's facing even when a technique exits early.
+	var facing = g.look
+	if g.options.assist: g.look = Assist.heading(g)
+	_resolve_strike(g)
+	g.look = facing
+
+func _resolve_strike(g):
 	if moves.TIMES.has(g.action):
 		moves.use(g,g.action)
 		return
