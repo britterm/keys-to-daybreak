@@ -20,7 +20,7 @@ var FOES = {
 	"prism owl":[354,81,18,"lightning","frost"],"glass serpent":[374,78,20,"blunt","pierce"],
 	"isolation":[720,58,24,"lightning","frost"],"failure":[865,54,28,"blunt","pierce"],
 	"loss":[680,70,22,"fire","lightning"],"judgment":[800,63,26,"frost","fire"],
-	"unknown":[755,62,24,"pierce","blunt"],"fear":[2800,82,29,"slash","fire"]
+	"unknown":[755,62,24,"pierce","blunt"],"fear":[2100,82,29,"slash","fire"]
 }
 const PACKS = Bestiary.PACKS
 var veterans = {}
@@ -111,21 +111,25 @@ func populate(g):
 	elif g.below and g.depth in [4,5,6]:
 		g.boss = spawn(g,SPIRITS[g.spirit_index()],g.world.arena)
 
-func spawn(g,kind,p):
-	var data = FOES[kind]
-	var spirit = kind in SPIRITS
-	var boss = spirit or kind in g.ASPECTS
-	var scale = 1.0+g.aspects.size()*(0.24 if boss else 0.12)
+func max_health(g,kind,boss,summoned):
+	if kind=="fear": return float(FOES[kind][0])
+	var scale = 1.0+g.aspects.size()*(0.10 if boss else 0.075)
 	if g.below and not boss and g.depth<=g.FLOORS:
 		scale += (g.depth-1)*0.055
-	var health = ceilf(data[0]*scale)
-	if kind=="fear":
-		health = float(data[0])
+	# Fear calls five or six at once. Give the player a chance to
+	# clear them and get back to the boss before the next wave.
+	if summoned and not g.below: scale *= 0.68
+	return ceilf(FOES[kind][0]*scale)
+
+func spawn(g,kind,p,summoned=false):
+	var spirit = kind in SPIRITS
+	var boss = spirit or kind in g.ASPECTS
+	var health = max_health(g,kind,boss,summoned)
 	var e = {"kind":kind,"pos":p,"hp":health,"max":health,"boss":boss,"active":false,
 		"dir":Vector2.DOWN,"v":Vector2.ZERO,"walk":false,"cool":g.rng.randf_range(0.26,0.65),"wind":0.0,
 		"duration":0.0,"recover":0.0,"flash":0.0,"target":p,"step":0,"freeze":0.0,
 		"burn":0.0,"stagger":0.0,"bunch":0.0,"shock":0.0,"phase":g.rng.randf()*TAU,
-		"r":10 if spirit else (15 if boss else 6),"attack":"","reach":0.0,"summoned":false,"snare":0.0}
+		"r":10 if spirit else (15 if boss else 6),"attack":"","reach":0.0,"summoned":summoned,"snare":0.0}
 	if boss:
 		e.wave_in = 0.48
 		e.wave = 0
@@ -261,7 +265,7 @@ func _resolve_strike(g):
 			g.fx.arc(g.pos,g.look,77,0.85,g.GOLD,"slam")
 			impact(g,4)
 		"nova":
-			area(g,g.pos,90,PI,23*power,"frost",52,"nova")
+			area(g,g.pos,90,PI,20*power,"frost",52,"nova")
 			g.fx.ring(g.pos,89,COLORS.frost)
 			g.fx.stroke("blossom",g.pos,Vector2.UP,89,COLORS.frost,0.44)
 			for i in 16:
@@ -281,7 +285,7 @@ func _resolve_strike(g):
 			g.fx.bolt(old,g.pos)
 			g.fx.stroke("chain",old+Vector2.UP*8,g.pos-old,0,COLORS.lightning,0.21)
 			g.invulnerable = maxf(g.invulnerable,0.32)
-			area(g,g.pos,59,PI,32*power,"lightning",100,"blink")
+			area(g,g.pos,59,PI,27*power,"lightning",100,"blink")
 			g.fx.ring(g.pos,58,COLORS.lightning)
 			g.sound.play("spell")
 		_:
@@ -409,7 +413,7 @@ func hit(g,e,damage,element,push,move):
 				if count>=2: break
 	var crit = g.rng.randf()<g.stats.crit
 	multiplier *= g.kit.perk_multiplier(g,e,move,crit,label)
-	var total = damage*multiplier*(1.65 if crit else 1.0)
+	var total = damage*multiplier*(1.5 if crit else 1.0)
 	if move=="slam" or moves.FINISH.has(move):
 		# Heavy hits buy a short opening. Boss windups pause, never reset.
 		total *= 0.70 if e.boss else 0.81
@@ -422,8 +426,9 @@ func hit(g,e,damage,element,push,move):
 			e.wind = 0
 		e.stagger = maxf(e.stagger,0.18 if e.boss else 0.42)
 		e.daze = 0.18 if e.boss else 0.42
+	# Preserve small gear gains between hits. Round only the floating label.
 	var dealt = maxi(1,roundi(total))
-	e.hp -= dealt
+	e.hp -= maxf(1.0,total)
 	e.flash = 0.115
 	e.v += push*(0.23 if e.boss else 1.0)
 	if e.boss and not e.active:
@@ -603,8 +608,7 @@ func wave(g,boss):
 					clear = false
 					break
 			if not clear: continue
-			var recruit = spawn(g,group[(boss.wave+i)%group.size()],p)
-			recruit.summoned = true
+			var recruit = spawn(g,group[(boss.wave+i)%group.size()],p,true)
 			recruit.active = true
 			recruit.stagger = 0.42
 			g.fx.ring(p,16,g.RED)
@@ -643,7 +647,7 @@ func enemy(g,e,dt,awake):
 			g.fx.ring(e.pos,91,g.RED)
 		if e.wave_in<=0 and e.wind<=0 and e.recover<=0: wave(g,e)
 	if e.burn>0 and int(e.burn*3)!=int((e.burn-dt)*3):
-		e.hp -= 3
+		e.hp -= 2
 		g.fx.burst(e.pos, COLORS.fire,3,32)
 		if e.hp<=0:
 			kill(g,e)

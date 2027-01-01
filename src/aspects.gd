@@ -198,7 +198,7 @@ func _traveler(g,ui):
 			hint = Catalog.SLOT_NAMES[i]+"   /   "+item.get("name","Empty")
 			if item.get("level",0)>0: hint += "  +%d"%item.level
 	var s = g.stats
-	var values = ["%d/%d"%[ceili(g.hp),s.hp],"%d%%"%roundi(s.armor*100),"%d%%"%roundi(s.speed*100),str(roundi(weapon.damage*s.power)),"%d%%"%roundi(s.crit*100),"%d%%"%roundi(s.haste*100)]
+	var values = ["%d/%d"%[ceili(g.hp),s.hp],"%d%%"%roundi(s.armor*100),"%d%%"%roundi(s.speed*100),String.num(weapon.damage*s.power,2),"%d%%"%roundi(s.crit*100),"%d%%"%roundi(s.haste*100)]
 	var labels = ["Health","Armor","Speed","Damage","Critical","Haste"]
 	g.draw_line(Vector2(222,466),Vector2(222,583),SLATE)
 	for i in 6:

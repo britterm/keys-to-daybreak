@@ -198,7 +198,7 @@ func _slot(c:CanvasItem, art, rect:Rect2, item:Dictionary, chosen:bool, empty_ki
 		if hover:
 			var info = "%s   /   %s %s" % [item.name,Catalog.TIERS[item.tier],_kind(item)]
 			if item.slot == "weapon":
-				info += "   /   %d %s" % [item.damage,item.element]
+				info += "   /   %s %s" % [String.num(item.damage,2),item.element]
 				if item.has("perk"):
 					info += "   /   " + Catalog.Arsenal.describe(item)
 			_hover_text = info
@@ -234,7 +234,7 @@ func _equipment(c:CanvasItem, kit, art, t:float) -> void:
 	var stats = kit.stats()
 	_text(c,Rect2(441,443,175,39),"Attributes",GOLD,21,LEFT,true)
 	_text(c,Rect2(624,443,164,39),"Light   +%d px" % stats.light,MINT,16,RIGHT)
-	var current = [int(stats.hp),_pct(stats.armor),_pct(stats.speed),roundi(kit.gear.weapon.damage*stats.power),_pct(stats.crit),_pct(stats.haste)]
+	var current = [int(stats.hp),_pct(stats.armor),String.num(stats.speed*100,1)+"%",String.num(kit.gear.weapon.damage*stats.power,2),_pct(stats.crit),String.num(stats.haste*100,1)+"%"]
 	var titles = ["Health","Armor","Run speed","Damage","Critical","Attack speed"]
 	for i in range(6):
 		var x = 441 if i<3 else 624
@@ -252,17 +252,14 @@ func _kind(item:Dictionary) -> String:
 
 
 func _pct(value:float) -> String:
-	var tenths := roundi(1000*value)
-	if tenths%10 == 0:
-		return "%d%%" % roundi(value * 100)
-	return "%.1f%%" % (100*value)
+	return String.num(value*100,2)+"%"
 
 
 func _stat_string(stat:String, value:float) -> String:
 	if stat in ["damage","hp"]:
-		return "%d" % int(value)
+		return String.num(value,2)
 	if stat=="light":
-		return "%d px" % int(value)
+		return String.num(value,1)+" px"
 	return _pct(value)
 
 

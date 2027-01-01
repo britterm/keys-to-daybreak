@@ -1,6 +1,7 @@
 extends SceneTree
 ## Navigate three floors at 30 ticks per second, using earned XP and parts.
-## Pass -- --match to measure stationary and mobile strategies against Fear.
+## Pass -- --match to compare stationary and nearest-target movement against Fear.
+## Use -- --tactics to compare different pack sizes with the boss-focused pilot.
 const Catalog = preload("res://camp/catalog.gd")
 var g
 const DT = 1.0/30
@@ -91,12 +92,13 @@ func pilot(goal):
 	frame += 1
 
 func run():
-	g = preload("res://game.tscn").instantiate()
+	var tactics = "--tactics" in OS.get_cmdline_user_args()
+	g = preload("res://tests/boss_pilot.gd").new() if tactics else preload("res://game.tscn").instantiate()
 	g.testing = true
 	g.save_path = "user://aspects-traversal-test.save"
 	root.add_child(g)
 	g.set_process(false)
-	var passed = matches() if "--match" in OS.get_cmdline_user_args() else traverse()
+	var passed = matches(tactics) if tactics or "--match" in OS.get_cmdline_user_args() else traverse()
 	g.free()
 	await process_frame
 	quit(0 if passed else 1)
@@ -142,12 +144,17 @@ func traverse():
 	if g.mode=="bedside": g.dream_step(g.bedside.END)
 	return g.aspects.size()==1 and g.mode=="returning"
 
-func matches():
-	var wins = [0,0]
-	for mobile in [false,true]:
+func matches(tactics):
+	var wins = {}
+	for strategy in (["single","pack","adaptive"] if tactics else ["still","nearest"]):
+		wins[strategy] = 0
+		if tactics: g.plan = strategy
 		for weapon in ["sword","staff","blade"]:
 			var victories = 0
 			var waves = 0
+			var bursts = 0
+			var caught = 0
+			var removed = 0
 			for trial in 20:
 				g.rng.seed = 3313+trial*89
 				g.kit.reset()
@@ -171,17 +178,29 @@ func matches():
 				g.pos = b.pos-Vector2.RIGHT*87
 				g.cam = b.pos
 				g.refresh()
+				if tactics: g.reset_pilot()
 				for tick in 1800:
 					if g.mode!="play" or b.hp<=0: break
-					if mobile:
+					if tactics:
+						if tick%3==0: g.decide()
+						g.tick(DT)
+					elif strategy=="nearest":
 						pilot(g.world.arena)
 					else:
 						var direction = g.pos.direction_to(b.pos)
 						if direction!=Vector2.ZERO: g.aim = direction
 						g.held_attack = true
 						g.tick(DT)
+				if tactics:
+					g.finish_count()
+					bursts += g.bursts
+					caught += g.caught
+					removed += g.cleared_adds
 				victories += int(b.hp<=0)
 				waves += b.wave
-			wins[int(mobile)] += victories
-			print("mobile ",mobile,"  weapon ",weapon,"  wins ",victories,"/20  waves ",waves/20.0)
-	return wins[0]==0 and wins[1]>0 and wins[1]<60
+			wins[strategy] += victories
+			if tactics:
+				print("Combos ",bursts,"  caught ",caught,"  killed ",removed)
+			print(strategy,"  weapon ",weapon,"  wins ",victories,"/20  waves ",waves/20.0)
+	if tactics: return wins.pack>0 and wins.adaptive>0
+	return wins.still==0 and wins.nearest>0 and wins.nearest<60

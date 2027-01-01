@@ -101,7 +101,7 @@ func _test_crafting() -> void:
 	_check(_action("salvage")=="buy" and kit.parts==8 and kit.bag.size()==2,"Confirm salvage")
 	_click(CampPanel.gear_rect(8))
 	var save = kit.pack()
-	_check(_action("improve")=="buy" and kit.parts==5 and kit.gear.weapon.damage>18,"Improve equipped weapon")
+	_check(_action("improve")=="buy" and kit.parts==5 and is_equal_approx(kit.gear.weapon.damage,16.48),"Improve equipped weapon")
 	kit.parts = 80
 	for i in range(2):
 		_action("improve")
@@ -158,7 +158,7 @@ func _test_tree() -> void:
 				_action("train")
 			_check(kit.skill_cost()==0,"All ranks purchased")
 	var stats = kit.stats()
-	_check(is_equal_approx(stats.dash,0.75) and stats.hp==148 and stats.power>1.3,"Rank bonuses")
+	_check(is_equal_approx(stats.dash,0.75) and stats.hp==148 and is_equal_approx(stats.power,1.16),"Rank bonuses")
 
 
 func _test_loot() -> void:

@@ -337,12 +337,20 @@ func restore(data):
 		world.props[i].opened = true
 	enemies = data.enemies
 	drops = data.drops
+	for drop in drops:
+		kit.Catalog.refresh_item(drop.item)
 	camp = data.camp
 	rested = data.rested
 	guide_target = data.target
 	called = data.called
 	boss = {}
 	for mob in enemies:
+		# Saved encounters keep their remaining health fraction. Backtracking
+		# after an aspect must never raise the health of an existing foe.
+		var cap = fight.max_health(self,mob.kind,mob.boss,mob.get("summoned",false))
+		if mob.max>cap:
+			mob.hp *= cap/mob.max
+			mob.max = cap
 		if mob.boss and mob.hp > 0:
 			boss = mob
 	reset_scene()
@@ -379,7 +387,7 @@ func resume_game():
 	home = data.home
 	aspects = data.get("aspects",data.get("keys",[]))
 	journey = data.get("journey",journey)
-	hp = data.hp
+	hp = minf(data.hp,stats.hp)
 	kills = data.kills
 	run_time = data.time
 	rng.state = data.state

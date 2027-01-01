@@ -1,6 +1,6 @@
 # Aspects of Fear
 
-[**Play in a desktop browser**](https://britterm.github.io/keys-to-daybreak/?v=1.7.0) · [Playtest selector](https://britterm.github.io/keys-to-daybreak/?debug=true&v=1.7.0) · [Download for macOS, Windows or Linux](https://github.com/britterm/keys-to-daybreak/releases/latest)
+[**Play in a desktop browser**](https://britterm.github.io/keys-to-daybreak/?v=1.8.0) · [Playtest selector](https://britterm.github.io/keys-to-daybreak/?debug=true&v=1.8.0) · [Download for macOS, Windows or Linux](https://github.com/britterm/keys-to-daybreak/releases/latest)
 
 You wake in a forest where all the houses stand empty. Under the hills, five aspects of fear have taken shape. Conquer Isolation, Failure, Loss, Judgment and the Unknown. Then call Fear into the daylight and find out what happens when you wake.
 
@@ -33,7 +33,7 @@ When you leave an aspect through the golden gate, the game saves your expedition
 
 ## Playtest mode
 
-[Open the level selector](https://britterm.github.io/keys-to-daybreak/?debug=true&v=1.7.0) to try a fight without loading or changing your campaign. From source use `godot -- --playtest`. Desktop builds accept the same trailing `-- --playtest` arguments.
+[Open the level selector](https://britterm.github.io/keys-to-daybreak/?debug=true&v=1.8.0) to try a fight without loading or changing your campaign. From source use `godot -- --playtest`. Desktop builds accept the same trailing `-- --playtest` arguments.
 
 Choose a landscape, then a destination. Pick a guardian to go straight to a miniboss fight or select a whole lair to fight your way there. Use the arrows to switch weapon family, variant, upgrade tier and prior aspects. Prior aspects change your training, armor and enemy scaling. The final Fear encounter always counts five aspects.
 
@@ -145,6 +145,10 @@ Heavy strikes briefly stun ordinary enemies for 0.42 seconds and bosses for 0.18
 
 Ordinary foes award 1–2 XP each and have a 7.5% chance to drop gear. Weapons make up 55% of random finds. Fresh weapon rolls avoid your previous three weapon families. Each family has three additional designs with distinct handling, conditional perks and four named tiers. For example, Stone Choir rewards standing still, while Silverwing rewards movement.
 
+Compare weapons of the same design using their Common damage. Fine adds 4%, Rare adds 8% and Relic adds 15%. Each forge level adds another 3% of the Common value. A +3 Relic deals 24% more base damage than the unmodified Common version. Its element, perks and handling still matter against different enemies.
+
+Each forge level also adds 5% of the item's original positive stat bonuses. A piece with 4% armor reaches 4.6% at +3. Handling penalties stay fixed. Combat keeps fractional damage between hits. Existing saves retain your gear and upgrade levels with the new values.
+
 Gear quality rises with every aspect you conquer, whatever order the landscapes appear in. The first three columns of odds apply when an ordinary gear drop occurs. Every treasure roll gives at least a Rare item.
 
 | Aspects conquered | Fine or better | Rare or better | Relic | Relic from treasure |
@@ -198,8 +202,10 @@ godot --headless --script res://tests/playtest.gd
 godot --headless --script res://tests/regioncombat.gd
 godot --headless --script res://tests/progression.gd
 godot --headless --script res://tests/balance.gd
+godot --headless --script res://tests/scaling.gd
 godot --headless --script res://tests/traversal.gd
 godot --headless --script res://tests/traversal.gd -- --match
+godot --headless --script res://tests/traversal.gd -- --tactics
 mkdir -p build/web build/desktop
 touch build/.gdignore
 godot --headless --export-release Web

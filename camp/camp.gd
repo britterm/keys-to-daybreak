@@ -77,6 +77,8 @@ func _unpack_supplies(data:Dictionary) -> void:
 func unpack(data:Dictionary) -> void:
 	gear = data.gear.duplicate(true)
 	bag = data.bag.duplicate(true)
+	for item in gear.values()+bag:
+		Catalog.refresh_item(item)
 	recent_weapons = data.get("recent_weapons",[]).duplicate()
 	xp = data.xp
 	parts = data.parts
@@ -208,8 +210,8 @@ func take(item:Dictionary) -> bool:
 
 func stats() -> Dictionary:
 	var values = {"recharge":0.0,"hp":100.0 + ranks.get("vigor",0) * 12.0, "speed":1.0 + ranks.get("fleet",0) * 0.05,
-		"power":1.0 + ranks.get("might",0) * 0.08, "armor":ranks.get("guard",0) * 0.04,
-		"haste":1.0 + ranks.get("tempo",0) * 0.06, "dash":1.0 - ranks.get("dash",0) * 0.05, "crit":0.05,"light":0.0}
+		"power":1.0 + ranks.get("might",0) * 0.04, "armor":ranks.get("guard",0) * 0.04,
+		"haste":1.0 + ranks.get("tempo",0) * 0.03, "dash":1.0 - ranks.get("dash",0) * 0.05, "crit":0.05,"light":0.0}
 	if buffs.oil > 0.0:
 		values.power += 0.2
 		values.light += 40.0
@@ -222,6 +224,7 @@ func stats() -> Dictionary:
 		var bonuses = Catalog.bonuses(item)
 		for key in bonuses:
 			values[key] += bonuses[key]
+	values.hp = roundf(values.hp)
 	values.armor = minf(0.65, values.armor)
 	values.crit = minf(1.0, values.crit)
 	values.light = minf(160.0, values.light)

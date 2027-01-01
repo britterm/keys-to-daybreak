@@ -86,3 +86,10 @@ A top-down, real-time Godot roguelike. A lone traveler wakes in a dream emptied 
 - [x] Make sensitivity, radius and aim assist adjustable, preserving existing controls and preferences.
 - [x] Add small weapon-specific corrections at attack release without steering the player or moving ground targets.
 - [x] Check tracking, hit direction, settings, browser controls and desktop exports. Publish and verify.
+
+## 1.8 · Combat balance
+- [x] Reduce base attack damage, close the gap between weapon lines and limit rarity and forge bonuses across all nine families.
+- [x] Keep small gains meaningful across repeated hits and show fractional values in the equipment screen.
+- [x] Update equipped, packed and dropped items in older saves. Preserve progress and the fraction of health remaining in encounters.
+- [x] Compare stationary, nearest-target and boss-focused tactics, including letting summons gather before spending a combo.
+- [x] Test all gear tiers, dungeon traversal, Fear, saved campaigns and release builds.
