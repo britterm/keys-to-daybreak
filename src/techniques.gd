@@ -153,7 +153,6 @@ func use(g,id):
 			g.sound.play("spell")
 		"cataclysm":
 			launch(g,id,dir,342,damage*2.55,weapon.element,238)
-			g.fx.elemental(p+dir*19,weapon.element,tint)
 			g.sound.play("spell")
 		"seal":
 			f.area(g,p,79,PI,damage*0.49,weapon.element,28,id)
@@ -208,9 +207,6 @@ func explode(g,s):
 			g.fx.ring(s.pos,r,g.MINT)
 			force = 0
 		"cataclysm":
-			g.fx.ring(s.pos,r,tint)
-			g.fx.elemental(s.pos,s.element,tint)
-			g.fx.ring(s.pos,r*0.7,g.WHITE)
 			g.fx.stroke("blossom" if s.element=="frost" else "sigil",s.pos,Vector2.UP,r,tint,0.38)
 			g.shake = 2.2
 		"cannon":
@@ -269,6 +265,17 @@ func draw_fx(g):
 			var glint = floori(fposmod(i*0.64-g.t*1.36,1.0)*steps)
 			g.draw_rect(Rect2(path[glint].round()-Vector2.ONE,Vector2.ONE*2),Color(g.WHITE,alpha))
 		g.fx.Art.glow(g,p,39,VOID,alpha*0.91)
+		if not low:
+			# A tilted disk spins faster near the center.
+			for arm in 3:
+				var tail = PackedVector2Array()
+				for j in 12:
+					var angle = g.t*7+arm*TAU/3+j*0.14
+					var ring = Vector2(cos(angle),0.35*sin(angle)).rotated(-0.35)
+					tail.append(p+ring*(25-j*0.87)*alpha)
+				g.draw_polyline(tail,Color(VOID,alpha*0.52),4)
+				g.draw_polyline(tail,Color("ffd6fe",alpha),1.5)
+				g.fx.Art.star(g,tail[-1],3,Color(g.WHITE,alpha))
 		g.draw_circle(p,9*alpha,Color("140c28"))
 		if not low:
 			for j in 8:
@@ -281,6 +288,11 @@ func draw_fx(g):
 		var r = 62*(0.7+0.3*sin(mesh.time*PI/0.64))
 		var col = Color(g.MINT,minf(0.67,mesh.time*2))
 		g.draw_arc(mesh.pos,r,0,TAU,32,col,1.8)
+		for i in 6:
+			var axis = Vector2.from_angle(i*TAU/6)
+			var anchor = mesh.pos+axis*r
+			g.fx.Art.shard(g,anchor,axis,5,6,2.7,col)
+			g.draw_line(anchor,anchor-axis*3,Color(g.WHITE,col.a),1.6)
 		for i in range(-3,4,2 if low else 1):
 			var x = i*0.29*r
 			var y = sqrt(r*r-x*x)

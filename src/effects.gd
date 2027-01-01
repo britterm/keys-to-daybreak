@@ -68,22 +68,33 @@ func bolt(p,q):
 		stroke("spark",last+UP*7,end-last,0,Color("bd82ff"),0.205,float(i))
 		last = end
 
+# A staff shot leaves a fading wake even after it leaves the physics list.
+# Only a damaging detonation gets a blast radius. Scenery gets a small puff.
+func spell_hit(shot,radius,col):
+	var dir = shot.v.normalized()
+	var p = shot.pos
+	var large = radius>32
+	var length = minf(p.distance_to(shot.origin),82 if large else 58)
+	if length>4:
+		stroke("wake_"+shot.element,p+UP*6,dir,length,col,0.16,10 if large else 7)
+	if radius>0: ring(p,radius,col)
+	if shot.element=="frost":
+		stroke("shatter",p+UP*6,dir,42 if large else (24 if radius>0 else 13),col,0.39 if radius>0 else 0.23)
+		if radius>0: stroke("rime",p,dir,radius,col,0.56)
+	elif radius>0:
+		stroke("inferno" if shot.element=="fire" else "thunder",p,dir,radius,col,0.42 if large else 0.33)
+	else:
+		contact(p+UP*6,dir,col)
+		burst(p+UP*6,col,5,55)
+
 func elemental(p,element,col):
-	burst(p,col,10,42)
-	for i in 6:
-		var ray = Vector2.from_angle(TAU*i/6+0.27)
-		match element:
-			"frost":
-				stroke("crystal",p+ray*11,ray,16,col,0.29)
-				var tip = p+ray*26
-				line_fx(p+ray*6,tip,col)
-				for side in [-1,1]:
-					line_fx(p+ray*16,p+ray*21+ray.orthogonal()*side*5,col)
-			"fire":
-				var ember = p+ray*13
-				stroke("flame",ember,UP,rng.randf_range(12,23),col,0.35)
-			"lightning":
-				if i%2==0: bolt(p,p+ray*28)
+	burst(p,col,7,42)
+	match element:
+		"frost":
+			stroke("rime",p,UP,27,col,0.34)
+			stroke("shatter",p,UP,21,col,0.28)
+		"fire": stroke("inferno",p,UP,28,col,0.34)
+		"lightning": stroke("thunder",p,UP,26,col,0.25)
 
 func slam(g):
 	# Stop the strike at the first shore or wall along the swing.
@@ -153,7 +164,7 @@ func draw_world(g):
 	# hazards and dangerous missiles on top of friendly spell trails.
 	g.fight.draw_fx(g)
 	for s in strokes:
-		if s.kind in ["ring","trail","rune","splash","blossom","hex","sigil","web"]:
+		if s.kind in ["ring","trail","rune","rime","splash","blossom","hex","sigil","web"]:
 			paint(g,s)
 	actors.sort_custom(func(a,b): return a[0]<b[0])
 	var subjects = []
@@ -166,8 +177,8 @@ func draw_world(g):
 				if g.mode=="dying":
 					g.scenes.fallen(g)
 				else:
-					Art.invocation(g)
 					g.art.hero(g,g.pos,g.look,g.t,g.motion.length()>0,g.action,clampf(g.act_time/g.act_len,0,1),g.kit.gear)
+					Art.invocation(g)
 					if g.kit.bandage_time>0:
 						g.draw_arc(g.pos+UP*11,20,-PI/2,TAU*(1-g.kit.bandage_time/3)-PI/2,36,g.MINT,2)
 				subjects.append([g.pos,12,32,0])
@@ -182,7 +193,7 @@ func draw_world(g):
 	fractures.air(g)
 	var flashes = 0
 	for s in strokes:
-		if s.kind in ["ring","trail","rune","splash","blossom","hex","sigil","web"]: continue
+		if s.kind in ["ring","trail","rune","rime","splash","blossom","hex","sigil","web"]: continue
 		if s.kind=="contact":
 			flashes += 1
 			if flashes>(5 if g.options.low else 13): continue
@@ -282,11 +293,14 @@ func creature(g,e):
 		if e.freeze>0:
 			for i in range(-1,2):
 				var at = p+Vector2(i*radius*0.71,1)
-				Art.shard(g,at,UP.rotated(i*0.39),2,7+abs(i)*5,3,Color("80e6ffbe"))
+				var chill = minf(1,e.freeze*6)
+				Art.Spells.crystal(g,at,UP.rotated(i*0.39),(7+abs(i)*5)*chill,3*chill,0.85,g.t*13+i)
 		elif e.burn>0:
 			for i in 3:
 				var rise = fposmod(g.t*1.76+i*0.33+e.phase,1.0)
 				var at = p+UP*rise*15+Vector2(6*sin(i*2+e.phase+rise),0)
+				if i==0 and not g.options.low:
+					Art.flame(g,p+UP,UP,8+sin(g.t*13)*2,Color("ff7033"),0.85,g.t*20)
 				g.draw_line(at,at+UP*(4-2*rise),Color("ff7537"),2)
 				g.draw_rect(Rect2(at.round(),Vector2.ONE*2),g.GOLD)
 		elif e.shock>0:
@@ -299,15 +313,34 @@ func paint(g,s):
 	var p = s.p
 	var color = Color(s.color,1.0-k)
 	match s.kind:
+		"wake_fire","wake_frost","wake_lightning":
+			var reach = s.r*(1-k)
+			if s.kind=="wake_lightning":
+				Art.Spells.current(g,p,s.dir,reach,s.angle,g.t*18,1-k)
+			else:
+				Art.Spells.wake(g,p,s.dir,reach,s.angle,g.t*18,1-k,"frost" if s.kind=="wake_frost" else "fire")
+		"rime":
+			var spread = smoothstep(0,0.36,k)
+			Art.Spells.snowflake(g,p,s.dir.rotated(0.25),s.r*0.81*spread,0.62*(1-k*k))
+		"inferno","thunder":
+			Art.Spells.detonation(g,s,k)
+		"shatter":
+			Art.Spells.shatter(g,s,k)
 		"contact":
 			Art.collision(g,s,k)
 		"muzzle":
 			Art.muzzle(g,s,k)
+		"steam":
+			Art.smoke(g,p+s.dir*k*15+UP*8,4+k*s.r,Color("e6f3ff",0.65*(1-k)))
 		"flame":
 			var base = p+UP*11*k
 			Art.glow(g,base,14,color,0.61*(1-k))
 			Art.flame(g,base,UP,s.r*(1-k*k),color,1-k,g.t*21+p.x)
 		"trail":
+			if not g.options.low:
+				var start = p-s.dir*21*(1-k)
+				g.draw_line(start,p,Color(color,0.24*(1-k)),4.5)
+				Art.star(g,start+UP*sin(k*9+p.x)*6,2,Color(g.WHITE,1-k))
 			for i in range(-1,2):
 				if i!=0 and g.options.low:continue
 				var start = p+s.dir.orthogonal()*i*(6+k*3)+UP*sin(k*PI+i)
@@ -333,8 +366,6 @@ func paint(g,s):
 			Art.swing(g,s,k)
 		"lance":
 			Art.lance(g,s,k)
-		"crystal":
-			Art.frost(g,p,s.dir,s.r*sin(sqrt(k)*PI),color)
 		"blossom":
 			Art.blossom(g,s,k)
 		"spall":

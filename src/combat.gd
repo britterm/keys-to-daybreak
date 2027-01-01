@@ -444,6 +444,11 @@ func hit(g,e,damage,element,push,move):
 	var prefix = label+" " if label!="" else ""
 	g.fx.tag(e.pos-Vector2(0,e.r*2),prefix+str(dealt)+("!" if crit else ""),color)
 	g.fx.burst(e.pos-Vector2(0,e.r),color,5,50)
+	if label=="Shatter":
+		g.fx.stroke("shatter",e.pos+Vector2.UP*e.r,Vector2.UP,15,COLORS.frost,0.24)
+	elif label=="Steam":
+		for i in [-1,1]:
+			g.fx.stroke("steam",e.pos,Vector2(i,-1),10,COLORS.frost,0.35)
 	if move!="chain":
 		g.fx.contact(e.pos-Vector2(0,e.r),g.pos.direction_to(e.pos),color,crit or label!="")
 	g.sound.play("hit")
@@ -510,6 +515,7 @@ func harm(g,damage,dir):
 
 func shoot(g,p,velocity,amount,element,kind,hostile=false,move=""):
 	var s = {"pos":p,"v":velocity,"damage":amount,"element":element,"kind":kind,"hostile":hostile,"life":2.9 if hostile else (0.38 if kind=="gun" else 1.04),"pierced":[],"move":move}
+	if not hostile: s.origin = p
 	g.shots.append(s)
 	return s
 
@@ -562,15 +568,19 @@ func update_shots(g,dt):
 					break
 				elif s.kind=="staff":
 					area(g,s.pos,31,PI,s.damage,s.element,54,"cast")
-					g.fx.ring(s.pos,31,COLORS[s.element])
-					g.fx.elemental(s.pos,s.element,COLORS[s.element])
 				else:
 					hit(g,e,s.damage,s.element,s.v.normalized()*spec[4],"shot")
 					moves.missile_hit(g,s)
 				s.pierced.append(e.phase)
 				if s.kind!="crossbow" or s.pierced.size()>=4: s.life = 0
 				break
-		if s.life<=0 and moves.EXPLODE.has(move): moves.explode(g,s)
+		if not s.hostile and s.life<=0:
+			if moves.EXPLODE.has(move): moves.explode(g,s)
+			if s.kind!="staff" and move=="" and s.pierced.is_empty():
+				g.fx.contact(s.pos+Vector2.UP*6,s.v,COLORS[s.element])
+			if s.kind=="staff":
+				var radius = moves.EXPLODE[move] if move=="cataclysm" else (31 if s.pierced else 0)
+				g.fx.spell_hit(s,radius,COLORS[s.element])
 	g.shots = g.shots.filter(func(s): return s.life>0)
 
 func clear_line(g,start,end):

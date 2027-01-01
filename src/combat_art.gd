@@ -2,6 +2,7 @@ extends RefCounted
 ## Native-resolution drawings, shared by the overworld and the training room.
 ## Shapes are driven entirely by the attack clock, never the simulation RNG.
 
+const Spells = preload("res://src/spell_art.gd")
 const UP = Vector2.UP
 const GOLD = Color("ffc46a")
 const HOT = Color("fff8d5")
@@ -112,6 +113,11 @@ static func swing(g,s,k:float):
 	var spin = s.angle>3
 	var heavy = s.kind in ["chop","cleave","slam"]
 	var inward = s.kind in ["hook","brand","trip"]
+	if spin and not g.options.low:
+		for j in 3:
+			var ray = Vector2.from_angle(direction+TAU*j/3+k*3)
+			var at = p+ray*r*(0.69+0.25*k)
+			shard(g,at,-ray.orthogonal(),9*fade,5,2,Color(col,fade))
 	if s.kind=="bite":
 		for j in range(-1,2):
 			cut(g,p+UP*j*3,direction+0.42*k,1.53,r-abs(j)*3,3,col,fade)
@@ -129,6 +135,15 @@ static func swing(g,s,k:float):
 		heading = direction+2.4*k
 		cut(g,p,heading+PI,span,radius*0.95,width,col,fade)
 	cut(g,p,heading,span,radius,width,col,fade,sign_dir<0)
+	if s.kind in ["slash","chop","slam","cleave"]:
+		var steel = Color("cfefff") if s.kind=="slash" else Color("ffad4a")
+		var offset = -0.14 if s.kind=="slash" else 0.23
+		cut(g,p,heading+offset*sign_dir,span*0.72,radius-6,4,steel,0.76*fade,sign_dir<0)
+		if heavy:
+			var strike = p+s.dir*r*0.62
+			for i in [-1,1]:
+				var d = s.dir.rotated(i*(0.27+0.32*k))
+				shard(g,strike+d*k*16,d,12*fade,14*fade,2.8,Color(steel,fade))
 	if g.options.low:return
 	var edge = heading+span*0.41*sign_dir
 	var tip = p+Vector2.from_angle(edge)*radius
@@ -239,12 +254,13 @@ static func lance(g,s,k:float):
 		g.draw_line(start,q,c,1)
 	shard(g,q-d*6,d,48*(1-k),10,3.5,c)
 	star(g,q,7*(1-k),Color(HOT,a))
-
-static func frost(g,p:Vector2,d:Vector2,h:float,c:Color):
-	shard(g,p+d*h*0.27,d,h*0.27,h*0.73,minf(h*0.23,4.0),c)
-	if not g.options.low and h>6:
-		var v = d.rotated(0.58)
-		shard(g,p+v*h*0.22,v,h*0.2,h*0.44,1.9,Color(c.lightened(0.31),c.a))
+	if not g.options.low:
+		for i in [-1,1]:
+			var wing = d.rotated(-i*0.45)
+			shard(g,q-d*10+d.orthogonal()*i*5,wing,12*(1-k),9,2.1,Color(c.lightened(0.23),a))
+		for j in 4:
+			var pivot = p+d*(23+j*11+9*k)
+			star(g,pivot+d.orthogonal()*sin(j*2.3+8*k)*5,2,Color(HOT,a))
 
 static func blossom(g,s,k:float):
 	var a = 1-k*k
@@ -256,7 +272,11 @@ static func blossom(g,s,k:float):
 		var dir = Vector2.from_angle(j*TAU/n)
 		var root = s.p+dir*s.r*(0.41+0.39*sqrt(f))
 		var size = (11+j%4*3)*sin(PI*sqrt(f))
-		frost(g,root,(dir+UP*0.82).normalized(),size,col)
+		var axis = (dir+UP*0.82).normalized()
+		if g.options.low:
+			shard(g,root+axis*size*0.25,axis,size*0.25,size*0.75,3,col)
+		else:
+			Spells.crystal(g,root+axis*size*0.31,axis,size*0.85,size*0.21,a,g.t*17+j)
 		if j%3==1:star(g,root+dir*size,size*0.33,col)
 
 # The same red rim identifies danger across all regions, while the cores
@@ -267,6 +287,10 @@ static func enemy_shot(g,s,p:Vector2,v:Vector2,col:Color):
 	var side = v.orthogonal()
 	var is_boss = boss!=""
 	var r = 5.3 if is_boss else 4.2
+	if is_boss and not g.options.low:
+		var trail = p-v*13+side*sin(g.t*15+p.x*0.07)*3
+		g.draw_polyline(PackedVector2Array([p,trail,trail-v*7-side*2]),Color(c,0.48),2.2)
+		g.draw_rect(Rect2((trail-v*10).round(),Vector2.ONE*2),Color(c,0.72))
 	g.draw_line(p-v*14,p,Color(DANGER,0.47),r)
 	if not g.options.low:
 		g.draw_line(p-v*10,p,Color(c,0.75),2.2)
@@ -305,6 +329,13 @@ static func projectile(g,s):
 		return
 	var t = g.t
 	if id=="spellwave":
+		for i in range(-2,3):
+			var axis = v.rotated(i*0.51)
+			var edge = p-v*9+axis*27
+			match s.element:
+				"frost": Spells.crystal(g,edge,axis,8,3,0.89,t*17+i)
+				"fire": flame(g,edge,-axis,13+3*sin(t*24+i),c,0.82,t*22+i)
+				"lightning": Spells.current(g,edge,axis,16,3,t*19+i,0.85)
 		cut(g,p-v*9,v.angle(),2.68,30,11,c,1)
 		cut(g,p-v*19,v.angle(),2.33,31,6,c,0.73)
 		for sign_dir in [-1,1]:
@@ -320,15 +351,30 @@ static func projectile(g,s):
 			g.draw_rect(Rect2((p+axis*6-Vector2.ONE).round(),Vector2.ONE*3),HOT)
 		g.draw_arc(p,6,0,TAU,12,g.MINT,1.4)
 		return
+	# Fast bolts can travel most of their length between frames. Give
+	# them a short, tapered wake, limited to their actual flight path.
+	if s.kind in ["bow","crossbow","gun","spear"] and id!="wildfire":
+		var length = minf(s.pos.distance_to(s.origin),54 if id!="" else 35)
+		var tint = c if s.element!="pierce" else (GOLD if s.kind!="bow" else g.MINT)
+		if length>3:
+			var w = side*(3.8 if id!="" else 1.9)
+			g.draw_polygon(PackedVector2Array([p+w,p-v*length,p-w]),PackedColorArray([
+				Color(tint,0.64),Color(tint,0),Color(tint,0.64)]))
+			if not g.options.low and s.element in ["lightning","frost","fire"]:
+				if s.element=="lightning": Spells.current(g,p,v,length,4,t*19,0.75)
+				elif s.element=="frost": Spells.crystal(g,p,v,7,3,0.87,t*16)
+				else: flame(g,p,-v,13,c,0.84,t*18)
 	if s.kind in ["bow","crossbow","spear"]:
 		var heavy = id in ["longshot","skewer"]
 		var arrow = s.kind=="bow"
 		var length = 27 if heavy else (15 if arrow else 11)
 		var col = c if s.element!="pierce" else (Color("a5f2ce") if arrow else Color("f5cf90"))
-		if id in ["wildfire","fuse_bolt"]:
+		if id=="wildfire":
 			flame(g,p,-v,18+(sin(p.x*0.13+t*11)*3),c,0.85,t*20+p.y*0.1)
 			glow(g,p,15,c,0.63)
 		elif heavy:
+			for i in [-1,1]:
+				shard(g,p-v*9+side*i*3,v.rotated(-i*0.38),10,8,2.3,col)
 			g.draw_line(p-v*48,p,Color(col,0.3),6)
 			for i in [-1,1]:
 				g.draw_line(p-v*32+side*i*5,p,col,1)
@@ -350,6 +396,7 @@ static func projectile(g,s):
 		g.draw_line(p-v*(29 if cannon else 16),p,Color(c,0.41),5 if cannon else 3)
 		g.draw_line(p-v*12,p,Color(HOT,0.79),1)
 		if cannon:
+			flame(g,p-v*4,-v,26,GOLD,0.84,t*16)
 			g.draw_circle(p,6.7,INK)
 			g.draw_arc(p,6,0,TAU,14,GOLD,1.2)
 			g.draw_arc(p,4.2,v.angle()-1.47,v.angle()+1.03,7,HOT,1.75)
@@ -358,35 +405,7 @@ static func projectile(g,s):
 			g.draw_circle(p,2.8,c)
 			g.draw_line(p-v*4,p+v*1.5,HOT,1.4)
 		return
-	# Staff bolts have distinct silhouettes even in low detail mode.
-	var large = id=="cataclysm"
-	var radius = 8 if large else 5
-	glow(g,p,radius*4,c,0.92)
-	if large:
-		for j in 3:
-			var angle = t*8+j*TAU/3
-			g.draw_arc(p,13,angle,angle+1.52,10,c,2)
-			star(g,p+Vector2.from_angle(angle)*13,4,c)
-	match s.element:
-		"fire":
-			flame(g,p,-v,radius*4.3,c,0.97,t*24)
-			if not g.options.low:
-				for i in [-1,1]:
-					flame(g,p+side*i*3-v*4,-v.rotated(0.23*i),12,c,0.74,t*19+i)
-			g.draw_circle(p,radius,c)
-			g.draw_circle(p+v,radius*0.68,GOLD)
-			g.draw_circle(p+v,2.45,HOT)
-		"frost":
-			shard(g,p,v,radius*3.5,radius*1.8,radius,c)
-			for i in [-1,1]:
-				shard(g,p-v*7+side*i*4,v.rotated(0.54*i),8,3,2.6,c)
-			star(g,p+side*2,4,HOT)
-		_:
-			for sign_dir in [-1,1]:
-				var points = PackedVector2Array([p,p-v*10+side*sign_dir*6,p-v*9+side*sign_dir,p-v*19+side*sign_dir*4,p-v*25])
-				g.draw_polyline(points,c,2)
-			g.draw_circle(p,radius,c)
-			star(g,p,7,HOT)
+	Spells.bolt(g,s,p,v)
 
 static func invocation(g):
 	var id = g.action
@@ -395,6 +414,9 @@ static func invocation(g):
 	if progress<0.05:return
 	var col = g.fight.COLORS[g.kit.gear.weapon.element]
 	var p = g.pos+UP*10+g.look*17
+	if id in ["cast","cataclysm"]:
+		Spells.charge(g,g.art.weapon_focus,g.look,g.kit.gear.weapon.element,progress,id=="cataclysm")
+		return
 	if id in ["slam","cleave","quake"]:
 		p = g.pos+UP*(22+sin(PI*progress)*10)-g.look*5
 		col = GOLD
@@ -468,6 +490,11 @@ static func tell(g,e):
 	if e.boss:
 		var source = e.pos+UP*22
 		glow(g,source,22,col,0.57*k)
+		if not low and e.kind in SPIRIT:
+			for i in [-1,1]:
+				var at = source+Vector2(i*(21-5*k),-6*k)
+				shard(g,at,UP.rotated(i*(0.82-k*0.56)),3,4+7*k,2.4,Color(col,k))
+				star(g,at+UP*(5+9*k),2,Color(HOT,k))
 		for i in 4:
 			var v = Vector2.from_angle(i*PI*0.5-k*1.8)
 			star(g,source+v*(27-9*k),3+2*k,Color(col,0.37+0.63*k))
@@ -475,6 +502,16 @@ static func tell(g,e):
 static func scatter(g,s,k:float):
 	var count = 5 if s.r<28 or g.options.low else 10
 	var alpha = 1-k*k
+	if s.r>=24 and not g.options.low:
+		for i in 5:
+			var axis = Vector2.from_angle(i*TAU/5+0.6)
+			var base = s.p+axis*s.r*(0.2+0.61*sqrt(k))
+			var height = (6+i*2)*sin(k*PI)
+			g.draw_line(base-axis*2,base+axis*2,Color(INK,0.45*alpha),2)
+			var rock = base+UP*height
+			var face = axis.rotated(k*6)
+			shard(g,rock,face,4,5,3,Color("725459",alpha))
+			g.draw_line(rock-UP,rock+face*4,Color(s.color,alpha),1.55)
 	glow(g,s.p,s.r*0.73,s.color,0.7*alpha)
 	for j in count:
 		var d = Vector2.from_angle(j*TAU/count+0.18)

@@ -93,3 +93,9 @@ A top-down, real-time Godot roguelike. A lone traveler wakes in a dream emptied 
 - [x] Update equipped, packed and dropped items in older saves. Preserve progress and the fraction of health remaining in encounters.
 - [x] Compare stationary, nearest-target and boss-focused tactics, including letting summons gather before spending a combo.
 - [x] Test all gear tiers, dungeon traversal, Fear, saved campaigns and release builds.
+
+## 1.9 · Combat artwork
+- [x] Animate ice charging at the staff, spinning crystals, trailing frost, shattering fragments and the frozen target.
+- [x] Differentiate fire, lightning, their heavy casts and elemental blade effects. Give missed shots a smaller impact.
+- [x] Refine melee, ranged, control and combo effects. Keep hostile projectiles and incoming attacks visible.
+- [x] Render all nine families and stress-test effects during swarm encounters on both graphics settings.

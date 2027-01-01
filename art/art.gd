@@ -44,6 +44,7 @@ const FIXED = {
 	"u":Color("72d1dc"), "v":Color("84f8e1"), "x":Color("c2fff6"), "y":Color("ffffdf")
 }
 const MAGIC = {"fire":Color("ff622e"),"lightning":Color("cb9aff"),"frost":Color("57d9ff")}
+var weapon_focus: Vector2
 var _canvas: CanvasItem
 var _at: Vector2
 var _zoom: float
@@ -325,6 +326,7 @@ func _held(item:Dictionary,kind:String,sprite:String,tint:Color,grip:Vector2,off
 	var jewel:Vector2 = JEWELS[kind][line]
 	var p := grip+jewel.rotated(rot)*flipped
 	if kind=="gun" and line==0 and item.get("tier",0)<2: p+=dir*2
+	weapon_focus = _at+p*_zoom
 	var release:float = RELEASE.get(action,0.0)
 	var fire := release>0 and u>=release
 	var draw_bow := kind=="bow" and release>0
