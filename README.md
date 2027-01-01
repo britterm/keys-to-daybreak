@@ -1,6 +1,6 @@
 # Aspects of Fear
 
-[**Play in a desktop browser**](https://britterm.github.io/keys-to-daybreak/?v=1.9.0) · [Playtest selector](https://britterm.github.io/keys-to-daybreak/?debug=true&v=1.9.0) · [Download for macOS, Windows or Linux](https://github.com/britterm/keys-to-daybreak/releases/latest)
+[**Play in a desktop browser**](https://britterm.github.io/aspects-of-fear/?v=1.9.0) · [Playtest selector](https://britterm.github.io/aspects-of-fear/?debug=true&v=1.9.0) · [Download for macOS, Windows or Linux](https://github.com/britterm/aspects-of-fear/releases/latest)
 
 You wake in a forest where all the houses stand empty. Under the hills, five aspects of fear have taken shape. Conquer Isolation, Failure, Loss, Judgment and the Unknown. Then call Fear into the daylight and find out what happens when you wake.
 
@@ -33,7 +33,7 @@ When you leave an aspect through the golden gate, the game saves your expedition
 
 ## Playtest mode
 
-[Open the level selector](https://britterm.github.io/keys-to-daybreak/?debug=true&v=1.9.0) to try a fight without loading or changing your campaign. From source use `godot -- --playtest`. Desktop builds accept the same trailing `-- --playtest` arguments.
+[Open the level selector](https://britterm.github.io/aspects-of-fear/?debug=true&v=1.9.0) to try a fight without loading or changing your campaign. From source use `godot -- --playtest`. Desktop builds accept the same trailing `-- --playtest` arguments.
 
 Choose a landscape, then a destination. Pick a guardian to go straight to a miniboss fight or select a whole lair to fight your way there. Use the arrows to switch weapon family, variant, upgrade tier and prior aspects. Prior aspects change your training, armor and enemy scaling. The final Fear encounter always counts five aspects.
 
