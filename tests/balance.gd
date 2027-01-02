@@ -17,6 +17,24 @@ func run():
 	g.save_path = "user://balance-test.save"
 	root.add_child(g)
 	g.set_process(false)
+	# Sample final positions including the outside members of each pack.
+	var nearest = INF
+	for seed_value in 32:
+		g.rng.seed = 1000+seed_value
+		g.travel(0,false)
+		var packs = 0
+		for mob in g.enemies:
+			nearest = minf(nearest,mob.pos.distance_to(g.pos))
+			if mob.kind=="hare": packs += 1
+		check(packs>=12,"Opening still has encounters beyond the clearing")
+		check(packs<g.world.spawns.size(),"Opening excludes nearby packs")
+		check(g.safe(),"Safe to camp on arrival")
+	check(nearest>=329,"A pack member can spot the player inside the clearing")
+	print("Nearest spawn across 32 openings: ",nearest)
+	g.aspects = range(5)
+	g.travel(0,false)
+	check(g.enemies.filter(func(e):return e.kind=="hare").size()==g.world.spawns.size(),"Last visit keeps all packs")
+	g.aspects.clear()
 	g.rng.seed = 3307
 	var count = 0
 	for map in 20:

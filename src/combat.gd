@@ -88,11 +88,21 @@ func draw_fx(g):
 	moves.draw_fx(g)
 	lair.draw_fx(g)
 
+# Keep the first 160 px of movement clear of the 169 px alert range.
+# Pack members can extend another 39 px towards the player.
+const OPENING_CLEARANCE = 160
+const SURFACE_ALERT = 169
+const OPENING_PACK_DISTANCE = OPENING_CLEARANCE + SURFACE_ALERT + 39
+
 func populate(g):
 	queued = ""
 	clear_fx()
-	var i = 0
-	for center in g.world.spawns:
+	var opening = not g.below and g.region==0 and g.aspects.is_empty()
+	for i in g.world.spawns.size():
+		var center = g.world.spawns[i]
+		# Filter after terrain generation so saved scenery stays in place.
+		if opening and center.distance_to(g.world.start)<OPENING_PACK_DISTANCE:
+			continue
 		var count = g.rng.randi_range(7,9)+(g.depth if g.depth<=g.FLOORS else 1)
 		var group = PACKS[g.region]
 		for j in count:
@@ -105,7 +115,6 @@ func populate(g):
 			spawn(g,kind,p)
 		if not g.below:
 			spawn(g,"hare",center)
-		i += 1
 	if g.below and g.depth==g.FLOORS:
 		g.boss = spawn(g,g.ASPECTS[g.region],g.world.arena)
 	elif g.below and g.depth in [4,5,6]:
@@ -639,7 +648,7 @@ func enemy(g,e,dt,awake):
 		flee(g,e,dt,dist,dir)
 		return
 	# Wake together across the room, but never through an adjacent wall.
-	var alert_range = 184 if g.below else 169
+	var alert_range = 184 if g.below else SURFACE_ALERT
 	if g.pos.distance_squared_to(g.world.start)<29*29: alert_range = 120
 	if not e.active and dist<alert_range and clear_line(g,e.pos,g.pos):
 		e.active = true
